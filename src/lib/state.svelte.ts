@@ -3,6 +3,8 @@ import { defaultColor } from "../../packages/codeart-core/color";
 import { defaultRender } from "../../packages/codeart-core/render";
 import { charsetById } from "../../packages/codeart-core/charsets";
 import { demoSource, type Source } from "./source";
+import { defaultFix } from "../../packages/codeart-core/safety";
+import { checkChars } from "./measure";
 
 const SAVE = "redactedglyph.settings.v1";
 function load() {
@@ -19,24 +21,26 @@ export const app = $state({
 	render: { ...defaultRender(), ...(saved.render ?? {}) },
 	transparent: false,
 	text: "REDACTED",
+	fix: { ...defaultFix(), ...(saved.fix ?? {}) },
+	safeSets: (saved.safeSets as { name: string; chars: string }[]) ?? [],
 });
 
 export function persist() {
-	const { charset, customChars, grid, color, render } = app;
-	localStorage.setItem(SAVE, JSON.stringify({ charset, customChars, grid, color: { ...color, t: 0 }, render }));
+	const { charset, customChars, grid, color, render, fix, safeSets } = app;
+	localStorage.setItem(SAVE, JSON.stringify({ charset, customChars, grid, color: { ...color, t: 0 }, render, fix, safeSets }));
 }
 
-/** The characters actually used, lightest first. Phase 2 swaps in the safety-checked ramp. */
-export function rawRamp(): string[] {
-	const s = app.charset === "custom" ? app.customChars : charsetById(app.charset).chars;
-	const chars = [...new Set([...s])];
-	if (chars[0] !== " ") chars.unshift(" ");
-	return chars;
-}
+export const currentChars = () => (app.charset === "custom" ? app.customChars : charsetById(app.charset).chars);
+/** Safety-checked characters on this computer: fixed ramp, cell widening, warnings. */
+export const report = () => checkChars(currentChars(), app.fix);
 
-export interface Built { grid: Grid; chars: string[][]; ramp: string[] }
-export function build(ramp = rawRamp()): Built | null {
+export interface Built { grid: Grid; chars: string[][]; ramp: string[]; cellScale: number }
+export function build(): Built | null {
 	const src = app.source ?? demoSource();
-	const grid = sampleGrid(src.pixels, src.width, src.height, app.grid);
-	return { grid, chars: toChars(grid, ramp, app.grid.alphaCut), ramp };
+	const rep = report();
+	const k = rep.cellScale;
+	// Wider cells: fewer columns, and each cell relatively shorter, so the picture keeps its shape.
+	const grid = sampleGrid(src.pixels, src.width, src.height, { ...app.grid, cols: app.grid.cols / k, cellAspect: app.grid.cellAspect / k });
+	return { grid, chars: toChars(grid, rep.ramp, app.grid.alphaCut), ramp: rep.ramp, cellScale: k };
 }
+export const renderOpts = (b: Built, clear: boolean) => ({ ...app.render, cellScale: b.cellScale, background: clear ? null : app.render.background });

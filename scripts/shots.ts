@@ -27,6 +27,24 @@ export const SCENES: Record<string, Scene> = {
 		await p.click("text=Classic blue code");
 		await p.check("text=See-through background");
 	},
+	"p2-runes-ok": async (p) => {
+		await tab(p, "Characters");
+		await p.fill("[data-proof=typed]", " ᚠᚢᚦᚨᚱ✝☪✡☸🔥ꙮ🐉");
+		await p.click("[data-proof=use-typed]");
+	},
+	"p2-sets": async (p) => {
+		await tab(p, "Characters");
+		await p.click("[data-set=runes]");
+		await p.evaluate(() => document.querySelector("section")!.scrollTo(0, 9999));
+	},
+	"p2-runes-art": async (p) => {
+		await tab(p, "Characters");
+		await p.fill("[data-proof=typed]", " ᚠᚢᚦᚨᚱ✝☪✡☸🔥ꙮ🐉");
+		await p.click("[data-proof=use-typed]");
+		await tab(p, "Make");
+		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
+		await p.click("text=Rainbow code");
+	},
 };
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 for (const [name, fn] of Object.entries(SCENES)) {

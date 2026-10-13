@@ -11,6 +11,8 @@ export interface RenderOptions {
 	glow: number;
 	bold: boolean;
 	font?: string;
+	/** Widen cells (from the safety check) so wide characters fit. */
+	cellScale?: number;
 }
 export const defaultRender = (): RenderOptions => ({ fontPx: 12, background: "#05060a", glow: 6, bold: true });
 
@@ -25,7 +27,8 @@ export function renderArt(
 	color: ColorOptions,
 	o: RenderOptions,
 ): void {
-	const { w: cw, h: ch } = cellSize(o.fontPx);
+	const { w: cw0, h: ch } = cellSize(o.fontPx);
+	const cw = cw0 * (o.cellScale ?? 1);
 	canvas.width = Math.max(1, Math.ceil(grid.cols * cw));
 	canvas.height = Math.max(1, Math.ceil(grid.rows * ch));
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;

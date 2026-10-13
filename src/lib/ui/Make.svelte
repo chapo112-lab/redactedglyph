@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { app, persist, build } from "../state.svelte";
+	import { app, persist, build, renderOpts, report } from "../state.svelte";
 	import { loadFile, textSource } from "../source";
 	import { LOOKS } from "../../../packages/codeart-core/looks";
 	import { CHARSETS } from "../../../packages/codeart-core/charsets";
@@ -9,6 +9,7 @@
 	import { uiSound } from "../sound/ui-sound";
 
 	let canvas: HTMLCanvasElement;
+	const rep = $derived(report());
 	let note = $state("");
 	let dragging = $state(false);
 	let fileInput: HTMLInputElement;
@@ -21,7 +22,7 @@
 			void src;
 			const b = build();
 			if (!b || !canvas) return;
-			renderArt(canvas, b.grid, b.chars, app.color, { ...app.render, background: app.transparent ? null : app.render.background });
+			renderArt(canvas, b.grid, b.chars, app.color, renderOpts(b, app.transparent));
 			persist();
 		}, 60);
 		return () => clearTimeout(id);
@@ -42,7 +43,7 @@
 	async function png(clear: boolean) {
 		const b = build(); if (!b) return;
 		const c = document.createElement("canvas");
-		renderArt(c, b.grid, b.chars, app.color, { ...app.render, background: clear ? null : app.render.background });
+		renderArt(c, b.grid, b.chars, app.color, renderOpts(b, clear));
 		downloadBlob(await canvasBlob(c), `${baseName(app.source?.name ?? "glyph")}${clear ? "-clear" : ""}.png`);
 		uiSound.play("done");
 	}
@@ -71,7 +72,8 @@
 			<select bind:value={app.charset} data-proof="charset">
 				{#each CHARSETS as c}<option value={c.id}>{c.label}</option>{/each}
 			</select>
-			{#if app.charset === "custom"}<label>Lightest → darkest <input bind:value={app.customChars} data-proof="custom-chars" /></label>{/if}
+			{#if app.charset === "custom"}<label>Your characters <input bind:value={app.customChars} data-proof="custom-chars" /></label>{/if}
+			<small class={rep.verdict} data-proof="set-score">{rep.verdict.toUpperCase()} · {rep.score}/100{rep.needHelp ? ` · ${rep.needHelp} need help (see Characters)` : ""}</small>
 		</div>
 		<div class="card">
 			<h3>Look</h3>
