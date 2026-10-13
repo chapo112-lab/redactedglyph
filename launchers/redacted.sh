@@ -215,12 +215,23 @@ $(for p in $(port_pids "$port"); do ps -o pid=,command= -p "$p" 2>/dev/null; don
 	fi
 	if [[ "$pull" == 1 ]]; then
 		echo "== git pull" >>"$log"
+		local before after
+		before="$(cd "$dir" && git rev-parse --short HEAD 2>/dev/null)"
 		(cd "$dir" && git pull --ff-only) >>"$log" 2>&1 || echo "(git pull failed; starting the copy on disk)" >>"$log"
-		# Keep this launcher current: the next run uses the newest copy from redactedMosh.
-		if [[ "$app" == mosh && -f "$dir/launchers/redacted.sh" ]] && ! cmp -s "$dir/launchers/redacted.sh" "$HOME/.local/share/redacted/redacted.sh"; then
-			# Swap in a new file (mv), never overwrite in place: bash is still reading this one.
-			cp "$dir/launchers/redacted.sh" "$HOME/.local/share/redacted/redacted.sh.new" 2>/dev/null && chmod +x "$HOME/.local/share/redacted/redacted.sh.new" && mv -f "$HOME/.local/share/redacted/redacted.sh.new" "$HOME/.local/share/redacted/redacted.sh"
-			echo "(launcher updated; run install-launchers.sh once to add any new desktop icons)" >>"$log"
+		after="$(cd "$dir" && git rev-parse --short HEAD 2>/dev/null)"
+		echo "== version: ${before:-?} -> ${after:-?}" >>"$log"
+		if [[ "$app" == mosh && "$before" != "$after" ]]; then
+			# New code: drop Vite's pre-bundled module cache so nothing old is served.
+			rm -rf "$dir/node_modules/.vite" "$dir/node_modules/.vite-temp"
+			echo "== cleared the Vite cache" >>"$log"
+		fi
+		# Keep the installed launcher in step with the repo (used from the next start).
+		# Only redactedMosh's copy counts: the other repos can carry older copies,
+		# and pulling them after Mosh would undo the update.
+		local self="$HOME/.local/share/redacted/redacted.sh"
+		if [[ "$app" == mosh && -f "$dir/launchers/redacted.sh" && -f "$self" ]] && ! cmp -s "$dir/launchers/redacted.sh" "$self"; then
+			cp "$dir/launchers/redacted.sh" "$self.new" && chmod +x "$self.new" && mv -f "$self.new" "$self" &&
+				echo "== refreshed the launcher script" >>"$log"
 		fi
 	fi
 	if ! prepare "$app" "$dir" >>"$log" 2>&1; then
@@ -260,12 +271,24 @@ stop_one() {
 	free_port "$port" && echo "Stopped $label (port $port)."
 }
 
+# Desktop icons for apps added to the suite later (redactedGlyph): add them once, quietly.
+ensure_icons() {
+	local have=1 mdir
+	if [[ "$OS" == Darwin ]]; then [[ -d "$HOME/Desktop/Start redactedGlyph.app" ]] || have=0
+	else [[ -f "$HOME/.local/share/applications/redacted-glyph.desktop" ]] || have=0; fi
+	[[ "$have" == 1 ]] && return 0
+	mdir="$(find_dir mosh 2>/dev/null)" || return 0
+	grep -q glyph "$mdir/launchers/install-launchers.sh" 2>/dev/null || return 0
+	bash "$mdir/launchers/install-launchers.sh" >>"$LOGS/launchers.log" 2>&1 || true
+}
+
 cmd="${1:-start}"; target="${2:-mosh}"; pull=0
 for a in "$@"; do [[ "$a" == --pull ]] && pull=1; done
 case "$target" in suite | all) apps="mosh clip motion glyph" ;; mosh | clip | motion | glyph) apps="$target" ;; *) echo "Unknown app: $target"; exit 2 ;; esac
 
 case "$cmd" in
 	start)
+		ensure_icons
 		ok=0; failed=""
 		for app in $apps; do
 			if [[ "$target" == suite || "$target" == all ]]; then
