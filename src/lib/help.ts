@@ -14,3 +14,10 @@ HELP.push({ id: "make", title: "Make", body: [
 	"Columns sets how detailed it is. Contrast and Brightness change which parts fill in. Invert swaps light and dark. Glow adds the neon halo.",
 	"See-through background makes a clear PNG for stickers and overlays. Save .txt and Copy text give you the art as plain characters to paste anywhere.",
 ] });
+HELP.push({ id: "characters", title: "Characters & the safety check", body: [
+	"Some symbols don't draw well. A computer may have no font for them (you'd see an empty box), they may be twice as wide as the others (emoji), or they may all be about as dark as each other (flat shading).",
+	"The Characters tab tests every character with the fonts on THIS computer and gives each one, and the whole set, a score: good, ok or poor. Your Mac and your Zorin PC can score the same set differently.",
+	"Auto-fix swaps broken characters for close look-alikes (ꙮ becomes ◉, 🔥 becomes ▲) and widens the grid when you keep wide characters, so the picture never stretches. Tick Keep exactly what I typed to turn fixes off; you'll still get a warning.",
+	"Characters are always sorted light to dark by how much ink they use, so any mix you type still shades properly. Save a good mix as a safe set to reuse it.",
+	"Sets marked (rare), like Alchemy and Retro computer, often need extra fonts. On Zorin, sudo apt install fonts-noto fonts-noto-extra fonts-symbola adds most of them.",
+] });
