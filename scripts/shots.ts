@@ -1,0 +1,30 @@
+/** Screenshots for review. Needs the dev server on :8790 and Chrome.
+ *   bun scripts/shots.ts <outdir> [scenario...] */
+import { chromium, type Page } from "playwright-core";
+import { existsSync } from "node:fs";
+const out = process.argv[2] ?? "shots";
+const only = process.argv.slice(3);
+const exe = ["/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
+const URL = process.env.GLYPH_URL ?? "http://127.0.0.1:8790/";
+type Scene = (p: Page) => Promise<void>;
+const tab = (p: Page, t: string) => p.click(`[data-tab="${t}"]`);
+export const SCENES: Record<string, Scene> = {
+	home: async () => {},
+	help: async (p) => { await p.click("text=? Help"); },
+};
+const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
+for (const [name, fn] of Object.entries(SCENES)) {
+	if (only.length && !only.includes(name)) continue;
+	const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+	const errs: string[] = [];
+	page.on("pageerror", (e) => errs.push(String(e)));
+	await page.goto(URL);
+	await page.waitForSelector("[data-proof=version]");
+	await fn(page);
+	await page.waitForTimeout(400);
+	await page.screenshot({ path: `${out}/glyph-${name}.png` });
+	console.log(name, errs.length ? "ERRORS: " + errs.join(" | ") : "ok");
+	await page.close();
+}
+await browser.close();
+void tab;
