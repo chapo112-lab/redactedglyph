@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { uiSound } from "./lib/sound/ui-sound";
 	import HelpPanel from "./lib/ui/HelpPanel.svelte";
+	import Make from "./lib/ui/Make.svelte";
 	const TABS = ["Make", "Characters", "Palettes", "Animate", "Export"] as const;
 	type Tab = (typeof TABS)[number];
 	let tab = $state<Tab>("Make");
@@ -14,7 +15,7 @@
 	<span class="right"><span class="ver" data-proof="version">v{version}</span><button onclick={() => (help = tab.toLowerCase())}>? Help</button></span>
 </div>
 <main data-tab-body={tab}>
-	<div class="card">Coming in the next phase: {tab}.</div>
+	{#if tab === "Make"}<Make />{:else}<div class="card">Coming in the next phase: {tab}.</div>{/if}
 </main>
 {#if help}<HelpPanel topic={help} onClose={() => (help = null)} />{/if}
 <style>
