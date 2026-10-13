@@ -5,6 +5,7 @@ import { charsetById } from "../../packages/codeart-core/charsets";
 import { demoSource, type Source } from "./source";
 import { defaultFix } from "../../packages/codeart-core/safety";
 import { checkChars } from "./measure";
+import { defaultAnim } from "../../packages/codeart-core/animate";
 import { removeBackground, edgeChars, logoChars, type LogoMode } from "../../packages/codeart-core/logo";
 
 const SAVE = "redactedglyph.settings.v1";
@@ -24,14 +25,16 @@ export const app = $state({
 	text: "REDACTED",
 	fix: { ...defaultFix(), ...(saved.fix ?? {}) },
 	safeSets: (saved.safeSets as { name: string; chars: string }[]) ?? [],
+	anim: { ...defaultAnim(), ...(saved.anim ?? {}) },
+	exportWidth: (saved.exportWidth as number) ?? 1080,
 	logo: { on: false, removeBg: true, tolerance: 40, mode: "fill" as LogoMode, word: "" },
 	paletteId: (saved.paletteId as string) ?? "",
 	myPalettes: (saved.myPalettes as { id: string; name: string; colors: string[] }[]) ?? [],
 });
 
 export function persist() {
-	const { charset, customChars, grid, color, render, fix, safeSets, paletteId, myPalettes } = app;
-	localStorage.setItem(SAVE, JSON.stringify({ charset, customChars, grid, color: { ...color, t: 0 }, render, fix, safeSets, paletteId, myPalettes }));
+	const { charset, customChars, grid, color, render, fix, safeSets, paletteId, myPalettes, anim, exportWidth } = app;
+	localStorage.setItem(SAVE, JSON.stringify({ charset, customChars, grid, color: { ...color, t: 0 }, render, fix, safeSets, paletteId, myPalettes, anim, exportWidth }));
 }
 
 export const currentChars = () => (app.charset === "custom" ? app.customChars : charsetById(app.charset).chars);

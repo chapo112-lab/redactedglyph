@@ -35,3 +35,14 @@ HELP.push({ id: "logo", title: "Logos", body: [
 	"Fill with a word repeats your word's letters through the shape, for example REDACTED.",
 	"Show before / after puts the original next to the code art. Only use logos you're allowed to use.",
 ] });
+HELP.push({ id: "animate", title: "Animate", body: [
+	"Colors travel scrolls the rainbow or palette through the art. Character shimmer makes some characters flicker to a lighter or darker neighbor. Glitch flicker slips rows sideways now and then.",
+	"Pulse the glow to the beat: type the song's BPM. The loop always holds a whole number of beats, so it repeats without a jump.",
+	"Length and frames per second set the loop. Shorter loops and fewer frames make smaller GIFs.",
+] });
+HELP.push({ id: "export", title: "Export & send to redactedMosh", body: [
+	"Pick a width (512, 1080, 2160 or your own). The art is redrawn at that size, so it stays sharp.",
+	"PNG and see-through PNG are stills. GIF is the animated loop (up to 1080 wide to keep files reasonable). MP4 or WebM records the loop in real time. Chrome and Safari make MP4; other browsers make WebM. SVG is real text that stays sharp at any size. Text gives the plain characters.",
+	"Send → redactedMosh saves a see-through sticker into the Moshes/stickers folder in your home folder (with a list in index.json) and copies it to your clipboard. In redactedMosh, add it as a logo or image from that folder.",
+	"Files you export go to your browser's Downloads folder.",
+] });

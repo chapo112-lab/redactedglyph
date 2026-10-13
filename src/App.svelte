@@ -4,6 +4,8 @@
 	import Make from "./lib/ui/Make.svelte";
 	import Characters from "./lib/ui/Characters.svelte";
 	import Palettes from "./lib/ui/Palettes.svelte";
+	import Animate from "./lib/ui/Animate.svelte";
+	import Export from "./lib/ui/Export.svelte";
 	const TABS = ["Make", "Characters", "Palettes", "Animate", "Export"] as const;
 	type Tab = (typeof TABS)[number];
 	let tab = $state<Tab>("Make");
@@ -17,7 +19,7 @@
 	<span class="right"><span class="ver" data-proof="version">v{version}</span><button onclick={() => (help = tab.toLowerCase())}>? Help</button></span>
 </div>
 <main data-tab-body={tab}>
-	{#if tab === "Make"}<Make />{:else if tab === "Characters"}<Characters />{:else if tab === "Palettes"}<Palettes />{:else}<div class="card">Coming in the next phase: {tab}.</div>{/if}
+	{#if tab === "Make"}<Make />{:else if tab === "Characters"}<Characters />{:else if tab === "Palettes"}<Palettes />{:else if tab === "Animate"}<Animate />{:else}<Export />{/if}
 </main>
 {#if help}<HelpPanel topic={help} onClose={() => (help = null)} />{/if}
 <style>
