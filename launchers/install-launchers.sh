@@ -30,8 +30,10 @@ remove() {
 [[ "${1:-}" == --remove ]] && { remove; exit 0; }
 
 mkdir -p "$SHARE" "$HOME/Moshes/logs" "$HOME/.config/redacted"
-cp "$HERE/redacted.sh" "$SHARE/redacted.sh"
-chmod +x "$SHARE/redacted.sh"
+# Replace, never overwrite in place: the launcher may be running this installer.
+cp "$HERE/redacted.sh" "$SHARE/redacted.sh.new"
+chmod +x "$SHARE/redacted.sh.new"
+mv -f "$SHARE/redacted.sh.new" "$SHARE/redacted.sh"
 cp "$HERE/icon.png" "$SHARE/icon.png"
 
 # Remember where this repo lives (the launcher also finds ~/OpenMosh, ~/openmosh, ...).
