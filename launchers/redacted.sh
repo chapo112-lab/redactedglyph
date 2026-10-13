@@ -18,7 +18,16 @@ mkdir -p "$LOGS"
 OS="$(uname -s)"
 
 app_label() { case "$1" in mosh) echo redactedMosh ;; clip) echo redactedClip ;; motion) echo redactedMotion ;; glyph) echo redactedGlyph ;; esac; }
-app_port() { case "$1" in mosh) echo "${REDACTED_MOSH_PORT:-5173}" ;; clip) echo "${REDACTED_CLIP_PORT:-8765}" ;; motion) echo "${MOTION_API_PORT:-8741}" ;; glyph) echo "${REDACTED_GLYPH_PORT:-8790}" ;; esac; }
+# Default ports. Glyph uses an uncommon one (8797): 8790 clashed with other local projects.
+app_default_port() { case "$1" in mosh) echo "${REDACTED_MOSH_PORT:-5173}" ;; clip) echo "${REDACTED_CLIP_PORT:-8765}" ;; motion) echo "${MOTION_API_PORT:-8741}" ;; glyph) echo "${REDACTED_GLYPH_PORT:-8797}" ;; esac; }
+# The port the app is actually on: the default, unless the last start had to move it
+# because something else (not ours) was holding the default.
+app_port() {
+	local f="$HOME/.config/redacted/$1.port" p
+	p="$(cat "$f" 2>/dev/null)"
+	[[ "$p" =~ ^[0-9]+$ ]] && { echo "$p"; return; }
+	app_default_port "$1"
+}
 app_repo() { case "$1" in mosh) echo openmosh ;; clip) echo redactedclip ;; motion) echo redactedmotion ;; glyph) echo redactedglyph ;; esac; }
 
 # Folder names Kevin has used: ~/OpenMosh on the Mac, ~/openmosh on the PC, etc.
@@ -89,6 +98,41 @@ port_pids() {
 
 port_up() { curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/"; }
 
+# is_ours <app> <port>: true only when the thing answering on <port> is that redacted app.
+# Mosh and Glyph answer /__redacted/id with {"app":"redactedmosh"} etc.; Clip and Motion
+# are recognised by /api/health plus their page title. Anything else is a stranger.
+is_ours() {
+	local app="$1" port="$2" label id body
+	label="$(app_label "$app")"
+	id="$(curl -s --max-time 2 "http://127.0.0.1:$port/__redacted/id" 2>/dev/null)"
+	if [[ "$id" == *'"app"'* ]]; then
+		[[ "$id" =~ \"app\"[[:space:]]*:[[:space:]]*\"$(echo "$label" | tr '[:upper:]' '[:lower:]')\" ]]
+		return
+	fi
+	case "$app" in
+		clip | motion)
+			curl -s -o /dev/null -f --max-time 2 "http://127.0.0.1:$port/api/health" || return 1 ;;
+	esac
+	body="$(curl -s --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null)"
+	[[ "$body" == *"<title>$label</title>"* ]]
+}
+
+port_busy() { [[ -n "$(port_pids "$1")" ]] || port_up "$1"; }
+
+# pick_port <app>: frees the port if our own old copy holds it; if a different program
+# holds it, leaves that program alone and returns the next free port instead.
+pick_port() {
+	local app="$1" base p
+	base="$(app_default_port "$app")"
+	for p in $(seq "$base" $((base + 20))); do
+		case "$p" in 5173 | 8765 | 8741 | 8742 | 8797) [[ "$p" != "$base" ]] && continue ;; esac
+		if ! port_busy "$p"; then echo "$p"; return 0; fi
+		if is_ours "$app" "$p"; then free_port "$p" && { echo "$p"; return 0; }; fi
+		echo "== port $p is used by another program ($(for q in $(port_pids "$p"); do ps -o command= -p "$q" 2>/dev/null; done | head -1)); trying the next one" >&2
+	done
+	return 1
+}
+
 free_port() {
 	local port="$1" pids pid
 	pids="$(port_pids "$port")"
@@ -132,31 +176,78 @@ open_url() {
 	else (xdg-open "$1" >/dev/null 2>&1 || sensible-browser "$1" >/dev/null 2>&1) & fi
 }
 
+hash_files() { # hash_files <file>... : one checksum over whichever files exist
+	local f
+	for f in "$@"; do [[ -f "$f" ]] && { printf '%s\n' "$f"; cat "$f"; }; done |
+		{ if command -v shasum >/dev/null 2>&1; then shasum -a 256; elif command -v sha256sum >/dev/null 2>&1; then sha256sum; else cksum; fi; } | cut -d' ' -f1
+}
+
+missing_deps() { # missing_deps <dir> : prints package.json dependencies absent from node_modules
+	local dir="$1" js
+	js='const fs=require("fs"),path=require("path");const d=process.argv[process.argv.length-1];
+const p=JSON.parse(fs.readFileSync(path.join(d,"package.json"),"utf8"));
+for(const n of Object.keys({...(p.dependencies||{}),...(p.devDependencies||{})}))
+ if(!fs.existsSync(path.join(d,"node_modules",n,"package.json")))console.log(n);'
+	if command -v node >/dev/null 2>&1; then node -e "$js" -- "$dir"
+	elif command -v bun >/dev/null 2>&1; then bun -e "$js" -- "$dir"
+	else echo "(no node or bun to check)"; fi
+}
+
+ensure_js_deps() { # ensure_js_deps <dir> <bun|npm> : install when manifests changed or a dependency is missing
+	local dir="$1" tool="$2" stamp="$1/node_modules/.redacted-deps" want have miss reason=""
+	[[ -f "$dir/package.json" ]] || return 0
+	command -v "$tool" >/dev/null 2>&1 || {
+		echo "ERROR: $tool isn't installed or isn't on PATH, so the packages in $dir can't be installed."
+		[[ "$tool" == bun ]] && echo "Install it with: curl -fsSL https://bun.sh/install | bash" || echo "Install Node.js from https://nodejs.org"
+		return 1
+	}
+	want="$(hash_files "$dir/package.json" "$dir/bun.lock" "$dir/bun.lockb" "$dir/package-lock.json")"
+	have="$(cat "$stamp" 2>/dev/null)"
+	if [[ ! -d "$dir/node_modules" ]]; then reason="node_modules is missing"
+	elif [[ "$want" != "$have" ]]; then reason="package.json or the lockfile changed since the last install"
+	else
+		miss="$(missing_deps "$dir")"
+		[[ -n "$miss" ]] && reason="missing packages: $(echo $miss)"
+	fi
+	if [[ -z "$reason" ]]; then echo "== packages up to date ($dir)"; return 0; fi
+	echo "== $tool install in $dir ($reason)"
+	if ! (cd "$dir" && "$tool" install); then
+		echo "ERROR: '$tool install' failed in $dir. See the lines above. To retry by hand, run:"
+		echo "cd \"$dir\" && $tool install"
+		return 1
+	fi
+	miss="$(missing_deps "$dir")"
+	if [[ -n "$miss" ]]; then
+		echo "ERROR: after '$tool install' these packages are still missing in $dir: $(echo $miss)"
+		echo "Try: cd \"$dir\" && rm -rf node_modules && $tool install"
+		return 1
+	fi
+	printf '%s\n' "$want" >"$stamp"
+	echo "== $tool install finished"
+}
+
 prepare() { # install / build steps after a pull
 	local app="$1" dir="$2"
 	case "$app" in
 		mosh | glyph)
-			command -v bun >/dev/null 2>&1 || { echo "bun isn't installed (https://bun.sh)."; return 1; }
-			if stale "$dir/node_modules/.redacted-stamp" "$dir/package.json" "$dir/bun.lock"; then
-				echo "== bun install"
-				(cd "$dir" && bun install) || return 1
-				touch "$dir/node_modules/.redacted-stamp"
-			fi
+			ensure_js_deps "$dir" bun || return 1
 			;;
 		clip)
 			command -v uv >/dev/null 2>&1 || { echo "uv isn't installed. Run bash install.sh in $dir."; return 1; }
+			if [[ -f "$dir/web/package.json" ]] && command -v npm >/dev/null 2>&1; then ensure_js_deps "$dir/web" npm || return 1; fi
 			if stale "$dir/web/dist/index.html" "$dir/web/src" "$dir/web/package.json" "$dir/web/index.html"; then
 				command -v npm >/dev/null 2>&1 || { echo "npm (Node.js) isn't on PATH, so the UI can't be rebuilt."; return 1; }
 				echo "== building the UI"
-				(cd "$dir/web" && { [[ -d node_modules ]] && ! stale node_modules/.package-lock.json package.json || npm install; } && npm run build) || return 1
+				(cd "$dir/web" && npm run build) || return 1
 			fi
 			;;
 		motion)
 			[[ -x "$dir/.venv/bin/python" ]] || { echo "Run ./install.sh in $dir first."; return 1; }
+			if [[ -f "$dir/frontend/package.json" ]] && command -v npm >/dev/null 2>&1; then ensure_js_deps "$dir/frontend" npm || return 1; fi
 			if stale "$dir/frontend/dist/index.html" "$dir/frontend/src" "$dir/frontend/package.json" "$dir/frontend/index.html"; then
 				command -v npm >/dev/null 2>&1 || { echo "npm (Node.js) isn't on PATH, so the UI can't be rebuilt."; return 1; }
 				echo "== building the UI"
-				(cd "$dir/frontend" && { [[ -d node_modules ]] && ! stale node_modules/.package-lock.json package.json || npm install; } && npm run build) || return 1
+				(cd "$dir/frontend" && npm run build) || return 1
 			fi
 			if stale "$dir/.venv/.redacted-stamp" "$dir/requirements.txt"; then
 				echo "== python packages"
@@ -208,11 +299,15 @@ Put its path in ~/.config/redacted/$app.path and try again."
 		echo "PATH=$PATH"
 	} >"$log"
 	echo "Starting $label from $dir"
-	if ! free_port "$port"; then
-		say_error "$label didn't start" "Port $port is held by a process I couldn't stop:
-$(for p in $(port_pids "$port"); do ps -o pid=,command= -p "$p" 2>/dev/null; done)"
+	# Stop an old copy of ours left on the last port, if the default has changed since.
+	local last; last="$(app_port "$app")"
+	[[ "$last" != "$(app_default_port "$app")" ]] && is_ours "$app" "$last" && free_port "$last"
+	if ! port="$(pick_port "$app" 2>>"$log")"; then
+		say_error "$label didn't start" "Port $(app_default_port "$app") and the next 20 are busy with other programs, or held by a copy I couldn't stop."
 		return 1
 	fi
+	echo "$port" >"$HOME/.config/redacted/$app.port"
+	echo "== using port $port" >>"$log"
 	if [[ "$pull" == 1 ]]; then
 		echo "== git pull" >>"$log"
 		local before after
@@ -249,15 +344,15 @@ $(tail -n 15 "$log")"
 	disown "$pid" 2>/dev/null
 	cd - >/dev/null || true
 	for i in $(seq 1 180); do
-		if port_up "$port"; then
+		if port_up "$port" && is_ours "$app" "$port"; then
 			echo "$label is up: http://127.0.0.1:$port/"
 			[[ "$open_it" == 1 ]] && open_url "http://127.0.0.1:$port/"
 			return 0
 		fi
-		kill -0 "$pid" 2>/dev/null || { sleep 0.5; port_up "$port" || break; }
+		kill -0 "$pid" 2>/dev/null || { sleep 0.5; is_ours "$app" "$port" || break; }
 		sleep 0.5
 	done
-	say_error "$label didn't start" "Nothing answered on port $port. Last lines of $log:
+	say_error "$label didn't start" "$label never answered on port $port. Last lines of $log:
 
 $(tail -n 15 "$log")"
 	return 1
@@ -266,7 +361,7 @@ $(tail -n 15 "$log")"
 stop_one() {
 	local app="$1" label port
 	label="$(app_label "$app")"; port="$(app_port "$app")"
-	if [[ -z "$(port_pids "$port")" ]]; then echo "$label wasn't running."; return 0; fi
+	if [[ -z "$(port_pids "$port")" ]] || ! is_ours "$app" "$port"; then echo "$label wasn't running (port $port)."; return 0; fi
 	if [[ "$app" == motion ]]; then free_port "${MOTION_UI_PORT:-8742}"; fi
 	free_port "$port" && echo "Stopped $label (port $port)."
 }
@@ -298,7 +393,7 @@ case "$cmd" in
 			fi
 		done
 		if [[ "$target" == suite || "$target" == all ]]; then
-			for app in $apps; do port_up "$(app_port "$app")" && open_url "http://127.0.0.1:$(app_port "$app")/"; done
+			for app in $apps; do is_ours "$app" "$(app_port "$app")" && open_url "http://127.0.0.1:$(app_port "$app")/"; done
 			[[ -n "$failed" ]] && exit 1
 		fi
 		;;
@@ -309,7 +404,7 @@ case "$cmd" in
 	status)
 		for app in mosh clip motion glyph; do
 			port="$(app_port "$app")"
-			if port_up "$port"; then s="running"; else s="stopped"; fi
+			if is_ours "$app" "$port"; then s="running"; elif port_busy "$port"; then s="stopped (port used by another program)"; else s="stopped"; fi
 			printf '%-15s %-8s port %-5s %s\n' "$(app_label "$app")" "$s" "$port" "$(find_dir "$app" 2>/dev/null || echo 'folder not found')"
 		done
 		;;

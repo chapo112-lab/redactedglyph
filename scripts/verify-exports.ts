@@ -2,7 +2,7 @@
 import { chromium } from "playwright-core";
 import { existsSync, statSync, readFileSync } from "node:fs";
 const exe = ["/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
-const URL = process.env.GLYPH_URL ?? "http://127.0.0.1:8790/";
+const URL = process.env.GLYPH_URL ?? "http://127.0.0.1:8797/";
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 const ctx = await browser.newContext({ acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
 const page = await ctx.newPage();
