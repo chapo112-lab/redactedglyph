@@ -17,7 +17,7 @@ export interface Grid { cols: number; rows: number; cells: Cell[] }
 export const defaultGrid = (): GridOptions => ({ cols: 96, cellAspect: 2, contrast: 1.2, brightness: 0, invert: false, alphaCut: 0.25, autoLevels: true });
 
 export function sampleGrid(px: Uint8ClampedArray, w: number, h: number, o: GridOptions): Grid {
-	const cols = Math.max(4, Math.min(400, Math.round(o.cols)));
+	const cols = Math.max(1, Math.min(400, Math.round(o.cols)));
 	const cw = w / cols;
 	const ch = cw * o.cellAspect;
 	const rows = Math.max(1, Math.round(h / ch));
@@ -41,7 +41,7 @@ export function sampleGrid(px: Uint8ClampedArray, w: number, h: number, o: GridO
 	let lo = 0, hi = 1;
 	if (o.autoLevels) {
 		const l = cells.filter((c) => c.a >= o.alphaCut).map((c) => c.lum).sort((a, b) => a - b);
-		if (l.length > 4) {
+		if (l.length >= 2) {
 			lo = l[Math.floor(l.length * 0.02)];
 			hi = l[Math.floor(l.length * 0.98)];
 			if (hi - lo < 0.05) { lo = 0; hi = 1; }

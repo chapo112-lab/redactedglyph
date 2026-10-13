@@ -13,6 +13,8 @@ export interface RenderOptions {
 	font?: string;
 	/** Widen cells (from the safety check) so wide characters fit. */
 	cellScale?: number;
+	/** Multiplies the glow (beat pulse). */
+	glowScale?: number;
 }
 export const defaultRender = (): RenderOptions => ({ fontPx: 12, background: "#05060a", glow: 6, bold: true });
 
@@ -56,9 +58,9 @@ export function renderArt(
 		}
 		ctx.globalAlpha = 1;
 	};
-	if (o.glow > 0) {
+	if (o.glow > 0 || (o.glowScale ?? 1) > 1) {
 		ctx.shadowColor = look.id === "rainbow" || color.mode !== "look" ? "rgba(255,255,255,.55)" : look.glow;
-		ctx.shadowBlur = o.glow;
+		ctx.shadowBlur = Math.max(o.glow, 4) * (o.glowScale ?? 1) * (o.glow > 0 ? 1 : 0.5);
 	}
 	if (look.id === "rgb-split") {
 		ctx.globalCompositeOperation = "lighter";

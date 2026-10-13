@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "bun test src packages",
+    "test": "bun test",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "guide": "bun scripts/build-guide.ts",
     "shots": "bun scripts/shots.ts"

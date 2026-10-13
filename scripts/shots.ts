@@ -76,6 +76,18 @@ export const SCENES: Record<string, Scene> = {
 		await p.selectOption("select >> nth=1", "source");
 		await p.check("text=Show before / after");
 	},
+	"p5-animate": async (p) => {
+		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
+		await tab(p, "Animate");
+		await p.check("[data-proof=pulse]");
+		await p.fill("[data-proof=glitch]", "0.4").catch(() => {});
+	},
+	"p5-export": async (p) => {
+		await p.setInputFiles("input[type=file]", "scripts/fixtures/logo.svg");
+		await tab(p, "Export");
+		await p.click("[data-proof=send]");
+		await p.waitForSelector("[data-proof=sent]");
+	},
 };
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 for (const [name, fn] of Object.entries(SCENES)) {
