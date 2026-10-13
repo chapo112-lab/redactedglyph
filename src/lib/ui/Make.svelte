@@ -12,11 +12,12 @@
 	const rep = $derived(report());
 	let note = $state("");
 	let dragging = $state(false);
+	let compare = $state(false);
 	let fileInput: HTMLInputElement;
 
 	$effect(() => {
 		// Read everything that changes the art so the preview redraws live.
-		JSON.stringify([app.grid, app.color, app.render, app.charset, app.customChars, app.transparent]);
+		JSON.stringify([app.grid, app.color, app.render, app.charset, app.customChars, app.transparent, app.logo, app.fix]);
 		const src = app.source;
 		const id = setTimeout(() => {
 			void src;
@@ -32,6 +33,7 @@
 		if (!f) return;
 		try {
 			app.source = await loadFile(f);
+			if (app.source.kind === "svg" || /logo/i.test(f.name)) { app.logo.on = true; app.transparent = true; }
 			note = `Loaded ${f.name}`;
 			uiSound.play("fill");
 		} catch {
@@ -66,6 +68,21 @@
 			<button class="primary" onclick={() => fileInput.click()} data-proof="pick-file">Choose picture / logo / SVG</button>
 			<div class="row"><input bind:value={app.text} aria-label="Words to turn into art" /><button onclick={useText}>Use words</button></div>
 			<small>{app.source ? app.source.name : "Showing the demo picture"}</small>
+		</div>
+		<div class="card" data-proof="logo-card">
+			<h3>Logo</h3>
+			<label><input type="checkbox" bind:checked={app.logo.on} data-proof="logo-on" /> This is a logo</label>
+			{#if app.logo.on}
+				<label><input type="checkbox" bind:checked={app.logo.removeBg} /> Remove the background</label>
+				{#if app.logo.removeBg}<label>How much counts as background {app.logo.tolerance}<input type="range" min="5" max="140" bind:value={app.logo.tolerance} /></label>{/if}
+				<div class="seg">
+					<button class:on={app.logo.mode === "fill"} onclick={() => (app.logo.mode = "fill")}>Fill the shape</button>
+					<button class:on={app.logo.mode === "trace"} onclick={() => (app.logo.mode = "trace")}>Trace the outline</button>
+					<button class:on={app.logo.mode === "both"} onclick={() => (app.logo.mode = "both")} data-proof="logo-both">Both</button>
+				</div>
+				{#if app.logo.mode !== "trace"}<label>Fill with a word (optional)<input bind:value={app.logo.word} placeholder="e.g. REDACTED" data-proof="logo-word" /></label>{/if}
+				<label><input type="checkbox" bind:checked={compare} /> Show before / after</label>
+			{/if}
 		</div>
 		<div class="card">
 			<h3>Characters</h3>
@@ -105,7 +122,10 @@
 		ondragleave={() => (dragging = false)}
 		ondrop={(e) => { e.preventDefault(); dragging = false; takeFile(e.dataTransfer?.files[0]); }}
 	>
-		<canvas bind:this={canvas} data-proof="art"></canvas>
+		<div class="views">
+			{#if compare && app.source}<img class="before" src={app.source.preview} alt="Before" />{/if}
+			<canvas bind:this={canvas} data-proof="art"></canvas>
+		</div>
 		<div class="bar">
 			<button class="primary" onclick={() => png(false)}>Save PNG</button>
 			<button onclick={() => png(true)}>Save see-through PNG</button>
@@ -124,8 +144,10 @@
 	select,label input[type=range]{width:100%}
 	.stage{flex:1;display:flex;flex-direction:column;min-width:0;border:1px dashed transparent;border-radius:10px}
 	.stage.drag{border-color:var(--accent)}
-	canvas{flex:1;min-height:0;width:100%;object-fit:contain;background:#05060a;border-radius:10px}
-	.clear canvas{background:repeating-conic-gradient(#222 0 25%,#333 0 50%) 0 0/20px 20px}
+	.views{flex:1;min-height:0;display:flex;gap:10px}
+	canvas,.before{flex:1;min-width:0;height:100%;width:100%;object-fit:contain;background:#05060a;border-radius:10px}
+	.seg{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.seg button{font-size:12px;padding:4px 7px}
+	.clear canvas,.clear .before{background:repeating-conic-gradient(#222 0 25%,#333 0 50%) 0 0/20px 20px}
 	.bar{display:flex;gap:6px;align-items:center;padding-top:8px;flex-wrap:wrap}.note{opacity:.7;font-size:12px}
 	small{display:block;margin-top:6px;opacity:.7}
 	.strip{display:block;height:16px;border-radius:4px;margin-top:6px}

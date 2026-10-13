@@ -63,6 +63,19 @@ export const SCENES: Record<string, Scene> = {
 		await tab(p, "Make");
 		await p.selectOption("[data-proof=charset]", "ascii-long");
 	},
+	"p4-logo-both": async (p) => {
+		await p.setInputFiles("input[type=file]", "scripts/fixtures/logo.svg");
+		await p.click("[data-proof=logo-both]");
+		await p.check("text=Show before / after");
+		await p.click("text=Classic blue code");
+	},
+	"p4-logo-word": async (p) => {
+		await p.setInputFiles("input[type=file]", "scripts/fixtures/logo.svg");
+		await p.fill("[data-proof=logo-word]", "REDACTED");
+		await p.click("text=Colors >> xpath=..").catch(() => {});
+		await p.selectOption("select >> nth=1", "source");
+		await p.check("text=Show before / after");
+	},
 };
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 for (const [name, fn] of Object.entries(SCENES)) {

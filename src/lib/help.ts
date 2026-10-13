@@ -28,3 +28,10 @@ HELP.push({ id: "palettes", title: "Palettes & gradients", body: [
 	"Apply as: Per character cycles through the colors, Gradient across sweeps them over the picture (set the angle), By brightness puts the first color in the dark parts and the last in the bright parts.",
 	"Make your own: add up to 8 colors, Try it, then Save & use. Pick from my picture pulls the five main colors out of the picture you loaded.",
 ] });
+HELP.push({ id: "logo", title: "Logos", body: [
+	"Choose a PNG, JPG or SVG logo on Make. SVGs, and files with logo in the name, switch on This is a logo automatically.",
+	"Remove the background clears the plain color around the logo, so it sits on any video. Raise How much counts as background if bits of the old background remain; lower it if parts of the logo disappear. Logos that are already see-through are left alone.",
+	"Fill the shape shades the logo with characters. Trace the outline draws just its edges with line characters (─ │ ╱ ╲), which keeps it crisp. Both does the two together.",
+	"Fill with a word repeats your word's letters through the shape, for example REDACTED.",
+	"Show before / after puts the original next to the code art. Only use logos you're allowed to use.",
+] });

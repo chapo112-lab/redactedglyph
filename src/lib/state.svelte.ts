@@ -5,6 +5,7 @@ import { charsetById } from "../../packages/codeart-core/charsets";
 import { demoSource, type Source } from "./source";
 import { defaultFix } from "../../packages/codeart-core/safety";
 import { checkChars } from "./measure";
+import { removeBackground, edgeChars, logoChars, type LogoMode } from "../../packages/codeart-core/logo";
 
 const SAVE = "redactedglyph.settings.v1";
 function load() {
@@ -23,6 +24,7 @@ export const app = $state({
 	text: "REDACTED",
 	fix: { ...defaultFix(), ...(saved.fix ?? {}) },
 	safeSets: (saved.safeSets as { name: string; chars: string }[]) ?? [],
+	logo: { on: false, removeBg: true, tolerance: 40, mode: "fill" as LogoMode, word: "" },
 	paletteId: (saved.paletteId as string) ?? "",
 	myPalettes: (saved.myPalettes as { id: string; name: string; colors: string[] }[]) ?? [],
 });
@@ -37,12 +39,23 @@ export const currentChars = () => (app.charset === "custom" ? app.customChars : 
 export const report = () => checkChars(currentChars(), app.fix);
 
 export interface Built { grid: Grid; chars: string[][]; ramp: string[]; cellScale: number }
+let bgCache: { src: Source; tol: number; px: Uint8ClampedArray } | null = null;
+function pixelsFor(src: Source): Uint8ClampedArray {
+	if (!app.logo.on || !app.logo.removeBg || src.kind === "text") return src.pixels;
+	if (bgCache && bgCache.src === src && bgCache.tol === app.logo.tolerance) return bgCache.px;
+	bgCache = { src, tol: app.logo.tolerance, px: removeBackground(src.pixels, src.width, src.height, app.logo.tolerance) };
+	return bgCache.px;
+}
+
 export function build(): Built | null {
 	const src = app.source ?? demoSource();
+	const px = pixelsFor(src);
 	const rep = report();
 	const k = rep.cellScale;
 	// Wider cells: fewer columns, and each cell relatively shorter, so the picture keeps its shape.
-	const grid = sampleGrid(src.pixels, src.width, src.height, { ...app.grid, cols: app.grid.cols / k, cellAspect: app.grid.cellAspect / k });
-	return { grid, chars: toChars(grid, rep.ramp, app.grid.alphaCut), ramp: rep.ramp, cellScale: k };
+	const grid = sampleGrid(px, src.width, src.height, { ...app.grid, cols: app.grid.cols / k, cellAspect: app.grid.cellAspect / k });
+	let chars = toChars(grid, rep.ramp, app.grid.alphaCut, app.logo.on);
+	if (app.logo.on) chars = logoChars(chars, edgeChars(grid, app.grid.alphaCut), app.logo.mode, app.logo.word);
+	return { grid, chars, ramp: rep.ramp, cellScale: k };
 }
 export const renderOpts = (b: Built, clear: boolean) => ({ ...app.render, cellScale: b.cellScale, background: clear ? null : app.render.background });
