@@ -45,6 +45,24 @@ export const SCENES: Record<string, Scene> = {
 		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
 		await p.click("text=Rainbow code");
 	},
+	"p3-palettes": async (p) => {
+		await tab(p, "Palettes");
+		await p.click("text=Team-inspired (pro)");
+	},
+	"p3-search": async (p) => {
+		await tab(p, "Palettes");
+		await p.fill("[data-proof=palette-search]", "navy gold");
+		await p.click(".pal >> nth=0");
+	},
+	"p3-art": async (p) => {
+		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
+		await tab(p, "Palettes");
+		await p.fill("[data-proof=palette-search]", "synthwave");
+		await p.click(".pal >> nth=0");
+		await p.check("text=By brightness (dark → light)");
+		await tab(p, "Make");
+		await p.selectOption("[data-proof=charset]", "ascii-long");
+	},
 };
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 for (const [name, fn] of Object.entries(SCENES)) {

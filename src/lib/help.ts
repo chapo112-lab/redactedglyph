@@ -21,3 +21,10 @@ HELP.push({ id: "characters", title: "Characters & the safety check", body: [
 	"Characters are always sorted light to dark by how much ink they use, so any mix you type still shades properly. Save a good mix as a safe set to reuse it.",
 	"Sets marked (rare), like Alchemy and Retro computer, often need extra fonts. On Zorin, sudo apt install fonts-noto fonts-noto-extra fonts-symbola adds most of them.",
 ] });
+HELP.push({ id: "palettes", title: "Palettes & gradients", body: [
+	"Over 400 palettes: rainbow and neon, film and retro, nature, one-color ramps, two-color gradients, and palettes inspired by brand colors and pro and college team colors.",
+	"The brand and team palettes are colors only, named by their colors (for example Navy & gold). There are no team or company names or logos in the app. If you import someone else's logo yourself, make sure you're allowed to use it.",
+	"Search by color or mood words: navy gold, neon, sunset, pastel. Click a card to use it.",
+	"Apply as: Per character cycles through the colors, Gradient across sweeps them over the picture (set the angle), By brightness puts the first color in the dark parts and the last in the bright parts.",
+	"Make your own: add up to 8 colors, Try it, then Save & use. Pick from my picture pulls the five main colors out of the picture you loaded.",
+] });
