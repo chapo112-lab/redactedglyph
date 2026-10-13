@@ -57,7 +57,8 @@ export function sampleGrid(px: Uint8ClampedArray, w: number, h: number, o: GridO
 }
 
 /** Pick characters: bright cells get dense glyphs (art drawn light-on-dark). */
-export function toChars(grid: Grid, ramp: string[], alphaCut: number): string[][] {
+/** solid: every visible cell gets a character (logos keep their whole shape). */
+export function toChars(grid: Grid, ramp: string[], alphaCut: number, solid = false): string[][] {
 	const out: string[][] = [];
 	const n = ramp.length;
 	for (let r = 0; r < grid.rows; r++) {
@@ -65,7 +66,8 @@ export function toChars(grid: Grid, ramp: string[], alphaCut: number): string[][
 		for (let c = 0; c < grid.cols; c++) {
 			const cell = grid.cells[r * grid.cols + c];
 			if (cell.a < alphaCut) { row.push(" "); continue; }
-			row.push(ramp[Math.min(n - 1, Math.floor(cell.lum * n))]);
+			const i = Math.min(n - 1, Math.floor(cell.lum * n));
+			row.push(ramp[solid && n > 1 ? Math.max(1, i) : i]);
 		}
 		out.push(row);
 	}

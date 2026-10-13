@@ -26,3 +26,8 @@ test("auto levels stretch a dim picture", () => {
 	const o = { ...defaultGrid(), cols: 2, cellAspect: 1, contrast: 1 };
 	expect(toText(toChars(sampleGrid(px, 20, 10, o), [..." .#"], 0))).toBe(" #");
 });
+test("solid mode never leaves a visible cell blank", () => {
+	const px = img(10, 10, () => [0, 0, 0, 255]);
+	const o = { ...defaultGrid(), cols: 1, cellAspect: 1, contrast: 1 };
+	expect(toChars(sampleGrid(px, 10, 10, o), [..." .#"], 0, true)[0][0]).toBe(".");
+});
