@@ -88,6 +88,11 @@ export const SCENES: Record<string, Scene> = {
 		await p.click("[data-proof=send]");
 		await p.waitForSelector("[data-proof=sent]");
 	},
+	"p6-help": async (p) => {
+		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
+		await tab(p, "Characters");
+		await p.click("text=? Help");
+	},
 };
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 for (const [name, fn] of Object.entries(SCENES)) {

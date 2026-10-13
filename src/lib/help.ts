@@ -7,7 +7,6 @@ export const HELP: HelpSection[] = [
 		"Work left to right through the tabs: Make, Characters, Palettes, Animate, Export. The version number is in the top right, so you can tell if you have the newest build.",
 	] },
 ];
-export const helpFor = (id: string) => HELP.find((h) => h.id === id) ?? HELP[0];
 HELP.push({ id: "make", title: "Make", body: [
 	"Choose a picture, logo or SVG, or drop one on the preview. You can also type words and press Use words.",
 	"Characters picks which symbols draw the art. Look picks the style: classic blue code, rainbow, RGB split, matrix, amber, ghost, braille, vapor, plain, or your palette.",
@@ -46,3 +45,11 @@ HELP.push({ id: "export", title: "Export & send to redactedMosh", body: [
 	"Send → redactedMosh saves a see-through sticker into the Moshes/stickers folder in your home folder (with a list in index.json) and copies it to your clipboard. In redactedMosh, add it as a logo or image from that folder.",
 	"Files you export go to your browser's Downloads folder.",
 ] });
+HELP.push({ id: "install", title: "Install, update & troubleshooting", body: [
+	"Mac: double-click Update redacted Suite on your Desktop. It downloads redactedGlyph next to redactedMosh the first time. Then, once, open Terminal and run: bash ~/redactedglyph/launchers/install-launchers.sh to add the Start redactedGlyph icon. After that, just double-click Start redactedGlyph.",
+	"Zorin PC: same steps. Right-click any redacted launcher and pick Update (git pull) and start, then run bash ~/redactedglyph/launchers/install-launchers.sh once. If the Desktop says the launcher is untrusted, right-click it and pick Allow Launching.",
+	"It needs Bun (the same as redactedMosh). Chrome works best. Safari works, but use Chrome if something acts up.",
+	"Symbols showing as empty boxes? That computer is missing a font. The Characters tab will say so and swap them. On Zorin, sudo apt install fonts-noto fonts-noto-extra fonts-symbola adds most symbols.",
+	"Didn't start? Look at the log in Moshes/logs/glyph.log in your home folder, or run ~/.local/share/redacted/redacted.sh status.",
+] });
+export const helpFor = (id: string) => HELP.find((h) => h.id === id) ?? HELP[0];

@@ -188,8 +188,13 @@ start_one() {
 		# New in the suite: fetch it once, next to redactedMosh (or in ~).
 		local home_dir; home_dir="$(dirname "$(find_dir mosh 2>/dev/null || echo "$HOME/x")")"
 		echo "== cloning redactedGlyph into $home_dir/redactedglyph" >>"$log"
-		if git clone https://github.com/chapo112-lab/redactedglyph.git "$home_dir/redactedglyph" >>"$log" 2>&1; then
+		if GIT_TERMINAL_PROMPT=0 git clone https://github.com/chapo112-lab/redactedglyph.git "$home_dir/redactedglyph" >>"$log" 2>&1; then
 			dir="$home_dir/redactedglyph"
+		else
+			say_error "redactedGlyph didn't start" "I couldn't download redactedGlyph. In Terminal, run:
+cd \"$home_dir\" && gh repo clone chapo112-lab/redactedglyph
+then try again."
+			return 1
 		fi
 	fi
 	if [[ -z "$dir" ]] && ! dir="$(find_dir "$app")"; then
