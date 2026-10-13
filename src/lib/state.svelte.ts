@@ -23,11 +23,13 @@ export const app = $state({
 	text: "REDACTED",
 	fix: { ...defaultFix(), ...(saved.fix ?? {}) },
 	safeSets: (saved.safeSets as { name: string; chars: string }[]) ?? [],
+	paletteId: (saved.paletteId as string) ?? "",
+	myPalettes: (saved.myPalettes as { id: string; name: string; colors: string[] }[]) ?? [],
 });
 
 export function persist() {
-	const { charset, customChars, grid, color, render, fix, safeSets } = app;
-	localStorage.setItem(SAVE, JSON.stringify({ charset, customChars, grid, color: { ...color, t: 0 }, render, fix, safeSets }));
+	const { charset, customChars, grid, color, render, fix, safeSets, paletteId, myPalettes } = app;
+	localStorage.setItem(SAVE, JSON.stringify({ charset, customChars, grid, color: { ...color, t: 0 }, render, fix, safeSets, paletteId, myPalettes }));
 }
 
 export const currentChars = () => (app.charset === "custom" ? app.customChars : charsetById(app.charset).chars);

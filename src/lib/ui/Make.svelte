@@ -79,6 +79,9 @@
 			<h3>Look</h3>
 			<div class="looks">{#each LOOKS as l}<button class:on={app.color.look === l.id} onclick={() => { app.color.look = l.id; app.color.mode = l.id === "palette" ? "gradient" : "look"; uiSound.play("select"); }}>{l.label}</button>{/each}</div>
 			<label>Colors <select bind:value={app.color.mode}><option value="look">From the look</option><option value="source">From the picture</option><option value="cycle">Palette, per character</option><option value="gradient">Palette, gradient</option><option value="brightness">Palette, by brightness</option></select></label>
+			{#if app.color.mode !== "look" && app.color.mode !== "source"}
+				<div class="palrow">{#if app.color.palette.length}<span class="strip" style="background:linear-gradient(90deg,{app.color.palette.join(",")},{app.color.palette.at(-1)})"></span>{:else}<small>No palette yet: pick one on the Palettes tab.</small>{/if}</div>
+			{/if}
 		</div>
 		<div class="card">
 			<h3>Grid</h3>
@@ -125,4 +128,5 @@
 	.clear canvas{background:repeating-conic-gradient(#222 0 25%,#333 0 50%) 0 0/20px 20px}
 	.bar{display:flex;gap:6px;align-items:center;padding-top:8px;flex-wrap:wrap}.note{opacity:.7;font-size:12px}
 	small{display:block;margin-top:6px;opacity:.7}
+	.strip{display:block;height:16px;border-radius:4px;margin-top:6px}
 </style>
