@@ -8,3 +8,9 @@ export const HELP: HelpSection[] = [
 	] },
 ];
 export const helpFor = (id: string) => HELP.find((h) => h.id === id) ?? HELP[0];
+HELP.push({ id: "make", title: "Make", body: [
+	"Choose a picture, logo or SVG, or drop one on the preview. You can also type words and press Use words.",
+	"Characters picks which symbols draw the art. Look picks the style: classic blue code, rainbow, RGB split, matrix, amber, ghost, braille, vapor, plain, or your palette.",
+	"Columns sets how detailed it is. Contrast and Brightness change which parts fill in. Invert swaps light and dark. Glow adds the neon halo.",
+	"See-through background makes a clear PNG for stickers and overlays. Save .txt and Copy text give you the art as plain characters to paste anywhere.",
+] });

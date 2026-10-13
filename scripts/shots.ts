@@ -11,6 +11,22 @@ const tab = (p: Page, t: string) => p.click(`[data-tab="${t}"]`);
 export const SCENES: Record<string, Scene> = {
 	home: async () => {},
 	help: async (p) => { await p.click("text=? Help"); },
+	"p1-make-face": async (p) => {
+		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
+		await p.click("text=Rainbow code");
+		await p.fill("[data-proof=cols] >> xpath=.", "140").catch(() => {});
+	},
+	"p1-make-words": async (p) => {
+		await p.selectOption("[data-proof=charset]", "blocks");
+		await p.click("text=Use words");
+		await p.click("text=Vapor");
+	},
+	"p1-make-clear": async (p) => {
+		await p.setInputFiles("input[type=file]", "public/brand/code-face-full.webp");
+		await p.selectOption("[data-proof=charset]", "braille");
+		await p.click("text=Classic blue code");
+		await p.check("text=See-through background");
+	},
 };
 const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
 for (const [name, fn] of Object.entries(SCENES)) {
