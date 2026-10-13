@@ -3,7 +3,7 @@ export interface HelpSection { id: string; title: string; body: string[] }
 export const HELP: HelpSection[] = [
 	{ id: "start", title: "Getting started", body: [
 		"redactedGlyph turns pictures, logos and words into code art: ASCII, rainbow code, braille, runes and more.",
-		"Start it by double-clicking Start redactedGlyph on your Desktop. It opens in your browser at http://127.0.0.1:8790.",
+		"Start it by double-clicking Start redactedGlyph on your Desktop. It opens in your browser at http://127.0.0.1:8797. If another program on your computer already uses that port, the launcher leaves it alone, starts redactedGlyph on the next free port (8798, 8799 …) and opens that instead. It checks that the page really is redactedGlyph before opening it.",
 		"Work left to right through the tabs: Make, Characters, Palettes, Animate, Export. The version number is in the top right, so you can tell if you have the newest build.",
 	] },
 ];
@@ -50,6 +50,7 @@ HELP.push({ id: "install", title: "Install, update & troubleshooting", body: [
 	"Zorin PC: same steps. Right-click any redacted launcher and pick Update (git pull) and start, then run bash ~/redactedglyph/launchers/install-launchers.sh once. If the Desktop says the launcher is untrusted, right-click it and pick Allow Launching.",
 	"It needs Bun (the same as redactedMosh). Chrome works best. Safari works, but use Chrome if something acts up.",
 	"Symbols showing as empty boxes? That computer is missing a font. The Characters tab will say so and swap them. On Zorin, sudo apt install fonts-noto fonts-noto-extra fonts-symbola adds most symbols.",
+	"Opened a different project instead? Older launchers used port 8790, which other apps also use. Double-click Update redacted Suite: the new launcher uses 8797 and checks it found redactedGlyph before opening the browser.",
 	"Didn't start? Look at the log in Moshes/logs/glyph.log in your home folder, or run ~/.local/share/redacted/redacted.sh status.",
 ] });
 export const helpFor = (id: string) => HELP.find((h) => h.id === id) ?? HELP[0];

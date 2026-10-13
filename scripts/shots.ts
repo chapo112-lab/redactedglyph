@@ -1,11 +1,11 @@
-/** Screenshots for review. Needs the dev server on :8790 and Chrome.
+/** Screenshots for review. Needs the dev server on :8797 and Chrome.
  *   bun scripts/shots.ts <outdir> [scenario...] */
 import { chromium, type Page } from "playwright-core";
 import { existsSync } from "node:fs";
 const out = process.argv[2] ?? "shots";
 const only = process.argv.slice(3);
 const exe = ["/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(existsSync);
-const URL = process.env.GLYPH_URL ?? "http://127.0.0.1:8790/";
+const URL = process.env.GLYPH_URL ?? "http://127.0.0.1:8797/";
 type Scene = (p: Page) => Promise<void>;
 const tab = (p: Page, t: string) => p.click(`[data-tab="${t}"]`);
 export const SCENES: Record<string, Scene> = {

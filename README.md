@@ -13,7 +13,9 @@ Send to redactedMosh.
 
 ## Start
 - Double-click **Start redactedGlyph** (installed by `bash launchers/install-launchers.sh`,
-  here or in redactedMosh). Opens http://127.0.0.1:8790.
+  here or in redactedMosh). Opens http://127.0.0.1:8797. If another program already uses
+  8797, the launcher leaves it alone and starts Glyph on the next free port (8798…). It
+  only opens the browser once `/__redacted/id` answers `{"app":"redactedglyph"}`.
 - By hand: `bun install && bun run dev`.
 
 Works on macOS and Linux (Zorin/Ubuntu). Help: the **? Help** button, and `public/guide.pdf`.
