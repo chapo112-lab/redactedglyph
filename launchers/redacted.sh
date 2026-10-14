@@ -25,7 +25,9 @@ app_default_port() { case "$1" in mosh) echo "${REDACTED_MOSH_PORT:-5173}" ;; cl
 app_port() {
 	local f="$HOME/.config/redacted/$1.port" p
 	p="$(cat "$f" 2>/dev/null)"
-	[[ "$p" =~ ^[0-9]+$ ]] && { echo "$p"; return; }
+	# A saved port is only a hint: trust it only while that port really answers as this app.
+	# (An old launcher saved Glyph as 8790, where another local project now lives.)
+	if [[ "$p" =~ ^[0-9]+$ ]] && is_ours "$1" "$p"; then echo "$p"; return; fi
 	app_default_port "$1"
 }
 app_repo() { case "$1" in mosh) echo openmosh ;; clip) echo redactedclip ;; motion) echo redactedmotion ;; glyph) echo redactedglyph ;; esac; }
@@ -45,7 +47,7 @@ find_dir() {
 		motion) names="redactedMotion redactedmotion RedactedMotion" ;;
 		glyph) names="redactedGlyph redactedglyph RedactedGlyph" ;;
 	esac
-	for base in "$HOME" "$HOME/Projects" "$HOME/projects" "$HOME/code" "$HOME/Code" "$HOME/dev" "$HOME/Developer" "$HOME/src" "$HOME/Documents" "$HOME/Desktop" "$HOME/Documents/GitHub"; do
+	for base in "$HOME" "$HOME/Projects" "$HOME/projects" "$HOME/code" "$HOME/Code" "$HOME/dev" "$HOME/Developer" "$HOME/src" "$HOME/Documents" "$HOME/Desktop" "$HOME/Documents/GitHub" "$HOME/Desktop/Claude Projects" "$HOME/Documents/Claude Projects" "$HOME/Claude Projects"; do
 		for name in $names; do
 			cand="$base/$name"
 			[[ -d "$cand/.git" ]] && { echo "$cand"; return 0; }
@@ -57,7 +59,7 @@ find_dir() {
 			dirname "$(dirname "$cfg")"
 			return 0
 		fi
-	done < <(find "$HOME" -maxdepth 4 -path '*/.git/config' -not -path '*/node_modules/*' 2>/dev/null)
+	done < <(find "$HOME" -maxdepth 6 -path '*/.git/config' -not -path '*/node_modules/*' -not -path '*/Library/*' -not -path '*/.Trash/*' 2>/dev/null)
 	return 1
 }
 
@@ -105,7 +107,9 @@ is_ours() {
 	local app="$1" port="$2" label id body
 	label="$(app_label "$app")"
 	id="$(curl -s --max-time 2 "http://127.0.0.1:$port/__redacted/id" 2>/dev/null)"
-	if [[ "$id" == *'"app"'* ]]; then
+	# Only a JSON reply counts: Vite apps answer unknown paths with index.html, which can
+	# contain id="app" and used to be mistaken for an identity reply.
+	if [[ "$id" =~ ^[[:space:]]*\{ && "$id" == *'"app"'* ]]; then
 		[[ "$id" =~ \"app\"[[:space:]]*:[[:space:]]*\"$(echo "$label" | tr '[:upper:]' '[:lower:]')\" ]]
 		return
 	fi
@@ -282,7 +286,7 @@ start_one() {
 		if GIT_TERMINAL_PROMPT=0 git clone https://github.com/chapo112-lab/redactedglyph.git "$home_dir/redactedglyph" >>"$log" 2>&1; then
 			dir="$home_dir/redactedglyph"
 		else
-			say_error "redactedGlyph didn't start" "I couldn't download redactedGlyph. In Terminal, run:
+			say_error "redactedGlyph is missing" "redactedGlyph isn't on this computer yet and I couldn't download it. In Terminal, run:
 cd \"$home_dir\" && gh repo clone chapo112-lab/redactedglyph
 then try again."
 			return 1
@@ -306,7 +310,7 @@ Put its path in ~/.config/redacted/$app.path and try again."
 		say_error "$label didn't start" "Port $(app_default_port "$app") and the next 20 are busy with other programs, or held by a copy I couldn't stop."
 		return 1
 	fi
-	echo "$port" >"$HOME/.config/redacted/$app.port"
+	rm -f "$HOME/.config/redacted/$app.port"
 	echo "== using port $port" >>"$log"
 	if [[ "$pull" == 1 ]]; then
 		echo "== git pull" >>"$log"
@@ -345,11 +349,14 @@ $(tail -n 15 "$log")"
 	cd - >/dev/null || true
 	for i in $(seq 1 180); do
 		if port_up "$port" && is_ours "$app" "$port"; then
+			echo "$port" >"$HOME/.config/redacted/$app.port"
 			echo "$label is up: http://127.0.0.1:$port/"
 			[[ "$open_it" == 1 ]] && open_url "http://127.0.0.1:$port/"
 			return 0
 		fi
-		kill -0 "$pid" 2>/dev/null || { sleep 0.5; is_ours "$app" "$port" || break; }
+		# The first page load can take a few seconds (Vite optimising deps), so only give up
+		# early when the process is gone AND nothing is listening on the port.
+		kill -0 "$pid" 2>/dev/null || [[ -n "$(port_pids "$port")" ]] || port_up "$port" || { sleep 1; port_busy "$port" || break; }
 		sleep 0.5
 	done
 	say_error "$label didn't start" "$label never answered on port $port. Last lines of $log:
@@ -377,8 +384,46 @@ ensure_icons() {
 	bash "$mdir/launchers/install-launchers.sh" >>"$LOGS/launchers.log" 2>&1 || true
 }
 
+# Self-update. The Desktop icons run the copy in ~/.local/share/redacted, and that copy
+# used to refresh only on "Update" and only for the NEXT start, so a git pull by hand (or a
+# failed pull during Update) left old code running (Glyph on 8790 opened another project).
+# Now: on Update, pull redactedMosh first; then whenever the repo's launcher differs from
+# the one running, install it, re-run install-launchers on Update (fresh Desktop icons), and
+# restart with the new code before doing anything else.
+self_update() {
+	[[ -n "${REDACTED_NO_SELF_UPDATE:-}" || -n "${REDACTED_REEXEC:-}" ]] && return 0
+	local mdir self="$HOME/.local/share/redacted/redacted.sh" me
+	mdir="$(find_dir mosh 2>/dev/null)" || return 0
+	[[ -f "$mdir/launchers/redacted.sh" ]] || return 0
+	if [[ "$pull" == 1 ]]; then
+		local before after
+		before="$(git -C "$mdir" rev-parse HEAD 2>/dev/null)"
+		echo "== git pull in $mdir" >>"$LOGS/launchers.log"
+		(cd "$mdir" && GIT_TERMINAL_PROMPT=0 git pull --ff-only) >>"$LOGS/launchers.log" 2>&1 || echo "(git pull failed in $mdir)" >>"$LOGS/launchers.log"
+		after="$(git -C "$mdir" rev-parse HEAD 2>/dev/null)"
+		# New code: drop Vite's pre-bundled module cache so nothing old is served.
+		[[ "$before" != "$after" ]] && rm -rf "$mdir/node_modules/.vite" "$mdir/node_modules/.vite-temp"
+	fi
+	me="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+	# Compare with the file this run started from BEFORE anything replaces it.
+	local changed=0
+	cmp -s "$mdir/launchers/redacted.sh" "$me" || changed=1
+	if [[ "$pull" == 1 ]]; then
+		# Fresh Desktop icons + launcher script on every Update.
+		bash "$mdir/launchers/install-launchers.sh" >>"$LOGS/launchers.log" 2>&1 || true
+	elif ! cmp -s "$mdir/launchers/redacted.sh" "$self"; then
+		mkdir -p "$(dirname "$self")"
+		cp "$mdir/launchers/redacted.sh" "$self.new" && chmod +x "$self.new" && mv -f "$self.new" "$self"
+	fi
+	if [[ "$changed" == 1 ]]; then
+		echo "== running the updated launcher from $mdir" >>"$LOGS/launchers.log"
+		REDACTED_REEXEC=1 exec bash "$mdir/launchers/redacted.sh" "$@"
+	fi
+}
+
 cmd="${1:-start}"; target="${2:-mosh}"; pull=0
 for a in "$@"; do [[ "$a" == --pull ]] && pull=1; done
+[[ "$cmd" == start ]] && self_update "$@"
 case "$target" in suite | all) apps="mosh clip motion glyph" ;; mosh | clip | motion | glyph) apps="$target" ;; *) echo "Unknown app: $target"; exit 2 ;; esac
 
 case "$cmd" in

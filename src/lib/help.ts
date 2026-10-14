@@ -50,7 +50,7 @@ HELP.push({ id: "install", title: "Install, update & troubleshooting", body: [
 	"Zorin PC: same steps. Right-click any redacted launcher and pick Update (git pull) and start, then run bash ~/redactedglyph/launchers/install-launchers.sh once. If the Desktop says the launcher is untrusted, right-click it and pick Allow Launching.",
 	"It needs Bun (the same as redactedMosh). Chrome works best. Safari works, but use Chrome if something acts up.",
 	"Symbols showing as empty boxes? That computer is missing a font. The Characters tab will say so and swap them. On Zorin, sudo apt install fonts-noto fonts-noto-extra fonts-symbola adds most symbols.",
-	"Opened a different project instead? Older launchers used port 8790, which other apps also use. Double-click Update redacted Suite: the new launcher uses 8797 and checks it found redactedGlyph before opening the browser.",
+	"Opened a different project instead? Older launchers used port 8790, which other apps also use. Double-click Update redacted Suite: the new launcher uses 8797 and checks it found redactedGlyph before opening the browser. Still wrong? In Terminal, from your redactedMosh folder, run: bash launchers/repair.sh",
 	"Didn't start? Look at the log in Moshes/logs/glyph.log in your home folder, or run ~/.local/share/redacted/redacted.sh status.",
 ] });
 export const helpFor = (id: string) => HELP.find((h) => h.id === id) ?? HELP[0];
