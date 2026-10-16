@@ -1,8 +1,8 @@
 /** Browser exports for Card Maker. The stills and the loop use the same painter as the CLI. */
 import { downloadBlob } from "../download";
-import { encodeGif } from "../../../packages/codeart-core/cards/gif";
+import { encodeGif, encodeShareGif } from "../../../packages/codeart-core/cards/gif";
 import { frameCountFor, paintCard, type Bitmap, type CardAssets, type CardCanvas, type MakeCanvas } from "../../../packages/codeart-core/cards/paint";
-import { CARD_FPS, CARD_SIZES, type CardSizeId, type ResolvedCard } from "../../../packages/codeart-core/cards/presets";
+import { CARD_FPS, CARD_SIZES, GIF_SHARE_MAX_BYTES, gifExportSizes, type CardSizeId, type GifSizeId, type ResolvedCard } from "../../../packages/codeart-core/cards/presets";
 
 export const makeCanvas: MakeCanvas = (width, height) => {
 	const canvas = document.createElement("canvas");
@@ -49,21 +49,35 @@ export async function exportCardPng(card: ResolvedCard, assets: CardAssets, size
 	downloadBlob(await pngBlob(canvas), `${card.id}-${size.file}`);
 }
 
-export async function exportCardGif(card: ResolvedCard, assets: CardAssets, progress: (done: number, total: number) => void) {
-	const { width, height } = CARD_SIZES[0];
+export async function exportCardGif(
+	card: ResolvedCard,
+	assets: CardAssets,
+	progress: (done: number, total: number) => void,
+	size?: GifSizeId,
+) {
+	const sizes = gifExportSizes(size ?? card.gifSize ?? "full", 1);
 	const n = frameCountFor(card.seconds, CARD_FPS);
-	const frames: Uint8ClampedArray[] = [];
-	for (let f = 0; f < n; f++) {
-		const canvas = canvasFor(width, height);
-		paintCard(canvas as unknown as CardCanvas, card, assets, f, n, makeCanvas);
-		frames.push(canvas.getContext("2d")!.getImageData(0, 0, width, height).data);
-		progress(f + 1, n);
-		await new Promise((r) => setTimeout(r));
+	const total = n * sizes.length;
+	let done = 0;
+	const delay = Math.round(1000 / CARD_FPS);
+	for (let s = 0; s < sizes.length; s++) {
+		const spec = sizes[s];
+		const frames: Uint8ClampedArray[] = [];
+		for (let f = 0; f < n; f++) {
+			const canvas = canvasFor(spec.width, spec.height);
+			paintCard(canvas as unknown as CardCanvas, card, assets, f, n, makeCanvas);
+			frames.push(canvas.getContext("2d")!.getImageData(0, 0, spec.width, spec.height).data);
+			progress(++done, total);
+			await new Promise((r) => setTimeout(r));
+		}
+		const bytes = spec.share
+			? encodeShareGif(frames, spec.width, spec.height, delay, GIF_SHARE_MAX_BYTES)
+			: encodeGif(frames, spec.width, spec.height, delay);
+		const copy = new Uint8Array(bytes.byteLength);
+		copy.set(bytes);
+		downloadBlob(new Blob([copy], { type: "image/gif" }), `${card.id}-${spec.file}`);
+		if (s < sizes.length - 1) await new Promise((r) => setTimeout(r, 400));
 	}
-	const bytes = encodeGif(frames, width, height, Math.round(1000 / CARD_FPS));
-	const copy = new Uint8Array(bytes.byteLength);
-	copy.set(bytes);
-	downloadBlob(new Blob([copy], { type: "image/gif" }), `${card.id}-loop.gif`);
 }
 
 function videoKind(): { mime: string; ext: string } | null {

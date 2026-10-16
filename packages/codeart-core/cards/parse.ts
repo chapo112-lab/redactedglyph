@@ -1,5 +1,10 @@
+import { resolveOverlays } from "./overlays";
 import {
+	clampBrightness,
+	clampLook,
+	clampOpacity,
 	clampSeconds,
+	resolveGifSize,
 	resolveInner,
 	resolvePreset,
 	resolveScene,
@@ -46,6 +51,11 @@ function fromRow(row: CardInput, index: number): ResolvedCard {
 		seconds: clampSeconds(row.seconds),
 		background: str(row.background) || undefined,
 		logo: str(row.logo) || undefined,
+		lookAmount: clampLook(row.lookAmount),
+		bgBrightness: clampBrightness(row.bgBrightness),
+		bgOpacity: clampOpacity(row.bgOpacity),
+		overlays: resolveOverlays(row.overlays),
+		gifSize: str(row.gifSize) ? resolveGifSize(str(row.gifSize)) : undefined,
 	};
 }
 
@@ -66,6 +76,11 @@ function pick(raw: Record<string, unknown>): CardInput {
 		seconds: num(g("seconds", "duration")),
 		background: str(g("background", "image", "bg")),
 		logo: str(g("logo")),
+		lookAmount: num(g("lookAmount", "look_amount", "intensity")),
+		bgBrightness: num(g("bgBrightness", "bg_brightness", "brightness")),
+		bgOpacity: num(g("bgOpacity", "bg_opacity", "backgroundOpacity", "opacity")),
+		overlays: raw.overlays ?? raw.overlay,
+		gifSize: str(g("gifSize", "gif_size", "gif", "size")),
 	};
 }
 

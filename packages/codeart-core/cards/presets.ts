@@ -1,5 +1,7 @@
 /** Card Maker presets for Unsaid prompt cards. Names are the one-click looks. */
 
+import type { OverlaySetting } from "./overlays";
+
 export const UNSAID = {
 	brand: "UNSAID",
 	link: "unsaid.fyi/el_chapo_GB",
@@ -17,6 +19,13 @@ export const PRESETS = [
 	{ id: "datamosh-smear", label: "Datamosh Smear", lead: false, blurb: "Macroblocks smeared like a broken video." },
 	{ id: "neon-outline", label: "Neon Outline", lead: false, blurb: "Magenta tube outline with a cyan inner glow, on black." },
 	{ id: "holographic-ghost", label: "HOLOGRAPHIC GHOST", lead: false, key: true, blurb: "Offset ghost echoes and a drifting iridescent shift. Other looks can sit inside the ghosts." },
+	{ id: "grey-static-ghost", label: "Grey Static Ghost", lead: false, blurb: "A grey echo trailing the picture, with fine static." },
+	{ id: "mono-noir-glitch", label: "Mono Noir Glitch", lead: false, blurb: "High-contrast black and white, with sliced rows." },
+	{ id: "soft-holo-foil", label: "Soft Holo Foil", lead: false, blurb: "A gentle iridescent foil wash. The picture stays put." },
+	{ id: "neon-tube-edge", label: "Neon Tube Edge", lead: false, blurb: "Magenta and cyan tubes along the edges. The photo stays." },
+	{ id: "thermal", label: "Thermal", lead: false, blurb: "Heat-map color, from violet through white." },
+	{ id: "chrome-tear", label: "Chrome Tear", lead: false, blurb: "Silver tears and a moving metal highlight." },
+	{ id: "none", label: "None", lead: false, blurb: "No look. Just the background, the text, and any overlays." },
 ] as const;
 
 export type PresetId = (typeof PRESETS)[number]["id"];
@@ -40,6 +49,51 @@ export const CARD_SIZES = [
 ] as const;
 export type CardSizeId = (typeof CARD_SIZES)[number]["id"];
 
+/** Full GIF is the portrait card. Small is a share size, about 480 wide, aimed at under 2 MB. */
+export const GIF_SHARE_MAX_BYTES = 2_000_000;
+export const GIF_SIZES = {
+	full: { width: 1080, height: 1350, file: "loop.gif" },
+	small: { width: 480, height: 600, file: "loop-small.gif" },
+} as const;
+export type GifSizeId = "full" | "small" | "both";
+
+export interface GifExportSize {
+	id: "full" | "small";
+	width: number;
+	height: number;
+	file: string;
+	/** Small share exports are squeezed under GIF_SHARE_MAX_BYTES. */
+	share: boolean;
+}
+
+function even(n: number) {
+	return Math.max(2, Math.round(n / 2) * 2);
+}
+
+/** Which GIF files to write. `--scale` shrinks a draft; small never goes above 480 wide. */
+export function gifExportSizes(size: GifSizeId = "full", scale = 1): GifExportSize[] {
+	const s = Math.min(1, Math.max(0.2, Number.isFinite(scale) ? scale : 1));
+	const fullW = even(GIF_SIZES.full.width * s);
+	const fullH = even(GIF_SIZES.full.height * s);
+	const smallW = even(Math.min(GIF_SIZES.small.width, fullW));
+	const smallH = even(smallW * (GIF_SIZES.full.height / GIF_SIZES.full.width));
+	const full: GifExportSize = { id: "full", width: fullW, height: fullH, file: GIF_SIZES.full.file, share: false };
+	const small: GifExportSize = { id: "small", width: smallW, height: smallH, file: GIF_SIZES.small.file, share: true };
+	if (size === "small") return [small];
+	if (size === "both") {
+		if (smallW === fullW && smallH === fullH) return [full];
+		return [full, small];
+	}
+	return [full];
+}
+
+export function resolveGifSize(name: string | undefined): GifSizeId {
+	const key = (name ?? "").trim().toLowerCase();
+	if (key === "small" || key === "share") return "small";
+	if (key === "both" || key === "all") return "both";
+	return "full";
+}
+
 /** Loop length is kept inside 2–4 seconds. 12 fps is enough for these looks and keeps GIFs reasonable. */
 export const CARD_FPS = 12;
 export const CARD_SECONDS = 3;
@@ -59,6 +113,11 @@ export interface CardInput {
 	seconds?: number;
 	background?: string;
 	logo?: string;
+	lookAmount?: number;
+	bgBrightness?: number;
+	bgOpacity?: number;
+	overlays?: unknown;
+	gifSize?: string;
 }
 
 export interface ResolvedCard {
@@ -73,6 +132,15 @@ export interface ResolvedCard {
 	seconds: number;
 	background?: string;
 	logo?: string;
+	/** 0 is no look, 1 is the full look. Omitted means 1. */
+	lookAmount?: number;
+	/** 1 keeps today's veil. Higher lets a dim photo show through. 0–2. */
+	bgBrightness?: number;
+	/** How much the background photo covers the scene. Omitted means 1. */
+	bgOpacity?: number;
+	overlays?: OverlaySetting[];
+	/** Per-card GIF size. Omitted means the batch `--size` (full). */
+	gifSize?: GifSizeId;
 }
 
 const slug = (s: string) => s.trim().toLowerCase().replace(/[\s_]+/g, "-").replace(/-+/g, "-");
@@ -102,6 +170,36 @@ export function clampSeconds(n: number | undefined): number {
 	const v = Number(n);
 	if (!Number.isFinite(v)) return CARD_SECONDS;
 	return Math.min(4, Math.max(2, Math.round(v)));
+}
+
+export function clampLook(n: number | undefined): number {
+	const v = Number(n);
+	if (!Number.isFinite(v)) return 1;
+	return Math.min(1, Math.max(0, v));
+}
+
+export function clampBrightness(n: number | undefined): number {
+	const v = Number(n);
+	if (!Number.isFinite(v)) return 1;
+	return Math.min(2, Math.max(0, v));
+}
+
+export function clampOpacity(n: number | undefined): number {
+	const v = Number(n);
+	if (!Number.isFinite(v)) return 1;
+	return Math.min(1, Math.max(0, v));
+}
+
+export function cardLookAmount(card: { lookAmount?: number }): number {
+	return clampLook(card.lookAmount);
+}
+
+export function cardBgBrightness(card: { bgBrightness?: number }): number {
+	return clampBrightness(card.bgBrightness);
+}
+
+export function cardBgOpacity(card: { bgOpacity?: number }): number {
+	return clampOpacity(card.bgOpacity);
 }
 
 export const presetById = (id: PresetId) => PRESETS.find((p) => p.id === id) ?? PRESETS[0];

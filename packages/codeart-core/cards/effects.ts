@@ -414,6 +414,176 @@ function datamosh(src: Uint8ClampedArray, w: number, h: number, t: number, amoun
 	return out;
 }
 
+function greyStaticGhost(src: Uint8ClampedArray, w: number, h: number, t: number, amount: number): Uint8ClampedArray {
+	const out = new Uint8ClampedArray(src.length);
+	const u = w / 1080;
+	const f = Math.round(t * 14);
+	const ox = Math.round(Math.cos(t * TAU) * 11 * u * amount);
+	const oy = Math.round(Math.sin(t * TAU * 0.8) * 7 * u * amount);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const i = (y * w + x) * 4;
+			const j = at(w, h, x + ox, y + oy);
+			const l = src[i] * 0.3 + src[i + 1] * 0.52 + src[i + 2] * 0.18;
+			const g = src[j] * 0.3 + src[j + 1] * 0.52 + src[j + 2] * 0.18;
+			const echo = 0.42 * amount;
+			let v = l * (1 - echo) + g * echo;
+			v += (hash(x >> 1, y >> 1, f) - 0.5) * 64 * amount;
+			if (v < 0) v = 0;
+			else if (v > 255) v = 255;
+			const keep = 0.2;
+			out[i] = v * (1 - keep) + src[i] * keep;
+			out[i + 1] = v * (1 - keep) + src[i + 1] * keep;
+			out[i + 2] = v * (1 - keep) + src[i + 2] * keep;
+			out[i + 3] = 255;
+		}
+	}
+	return out;
+}
+
+function monoNoirGlitch(src: Uint8ClampedArray, w: number, h: number, t: number, amount: number): Uint8ClampedArray {
+	const out = new Uint8ClampedArray(src.length);
+	const u = w / 1080;
+	const step = Math.floor(t * 8);
+	const band = Math.max(3, Math.round(5 * u));
+	const contrast = 1.45 + 0.55 * amount;
+	for (let y = 0; y < h; y++) {
+		const by = (y / band) | 0;
+		let shift = 0;
+		if (hash(by, 2, step) > 0.84) shift = Math.round((hash(by, 9, step) - 0.5) * 42 * u * amount);
+		for (let x = 0; x < w; x++) {
+			const j = at(w, h, x + shift, y);
+			const l = src[j] * 0.3 + src[j + 1] * 0.52 + src[j + 2] * 0.18;
+			let c = (l - 128) * contrast + 128;
+			if (c < 0) c = 0;
+			else if (c > 255) c = 255;
+			const i = (y * w + x) * 4;
+			out[i] = c;
+			out[i + 1] = c;
+			out[i + 2] = c * 0.96;
+			out[i + 3] = 255;
+		}
+	}
+	return out;
+}
+
+function softHoloFoil(src: Uint8ClampedArray, w: number, h: number, t: number, amount: number): Uint8ClampedArray {
+	const out = new Uint8ClampedArray(src.length);
+	const shift = (t * 0.35) % 1;
+	const rows: [number, number, number][] = new Array(h);
+	for (let y = 0; y < h; y++) rows[y] = foilAt(shift + (y / h) * 0.4);
+	for (let y = 0; y < h; y++) {
+		const row = rows[y];
+		for (let x = 0; x < w; x++) {
+			const i = (y * w + x) * 4;
+			const sheen = Math.pow(Math.max(0, Math.sin((x / w) * 3.1 + (y / h) * 1.3 + t * TAU)), 8);
+			const k = (0.26 + sheen * 0.38) * amount;
+			const col = foilAt(shift + (x / w) * 0.18);
+			const tr = (row[0] + col[0]) * 0.5;
+			const tg = (row[1] + col[1]) * 0.5;
+			const tb = (row[2] + col[2]) * 0.5;
+			out[i] = src[i] * (1 - k) + tr * k;
+			out[i + 1] = src[i + 1] * (1 - k) + tg * k;
+			out[i + 2] = src[i + 2] * (1 - k) + tb * k;
+			out[i + 3] = 255;
+		}
+	}
+	return out;
+}
+
+/** Edge tubes on top of the picture. Neon Outline still replaces the frame with black. */
+function neonTubeEdge(src: Uint8ClampedArray, w: number, h: number, t: number, amount: number): Uint8ClampedArray {
+	const u = w / 1080;
+	const mag = sobel(src, w, h);
+	const glow = boxBlur(mag, w, h, Math.max(1, Math.round(3 * u)));
+	const out = new Uint8ClampedArray(src.length);
+	const pulse = 0.82 + 0.18 * Math.sin(t * TAU);
+	for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+		const edge = Math.min(1, mag[p] * 3.4) * amount * pulse;
+		const halo = Math.min(1, glow[p] * 2.8) * amount * pulse;
+		out[i] = Math.min(255, src[i] + 255 * halo * 0.9 + 40 * edge);
+		out[i + 1] = Math.min(255, src[i + 1] + 30 * halo + 230 * edge);
+		out[i + 2] = Math.min(255, src[i + 2] + 255 * halo * 0.75 + 255 * edge * 0.35);
+		out[i + 3] = 255;
+	}
+	return out;
+}
+
+const THERMAL: [number, number, number][] = [
+	[8, 0, 24],
+	[78, 0, 130],
+	[170, 12, 90],
+	[220, 48, 24],
+	[255, 150, 20],
+	[255, 230, 90],
+	[255, 252, 236],
+];
+
+function thermalAt(t: number): [number, number, number] {
+	const x = Math.max(0, Math.min(1, t)) * (THERMAL.length - 1);
+	const i = x | 0;
+	const f = x - i;
+	const a = THERMAL[i];
+	const b = THERMAL[Math.min(i + 1, THERMAL.length - 1)];
+	return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+
+function thermal(src: Uint8ClampedArray, w: number, h: number, t: number, amount: number): Uint8ClampedArray {
+	const out = new Uint8ClampedArray(src.length);
+	const u = Math.max(1, w / 1080);
+	const wobble = Math.sin(t * TAU) * 2 * u * amount;
+	const k = 0.86 * amount;
+	for (let y = 0; y < h; y++) {
+		const drift = wobble * Math.sin(y * 0.04);
+		for (let x = 0; x < w; x++) {
+			const j = at(w, h, x + drift, y);
+			const l = (src[j] * 0.3 + src[j + 1] * 0.52 + src[j + 2] * 0.18) / 255;
+			const heat = Math.max(0, Math.min(1, (l - 0.06) / 0.86));
+			const c = thermalAt(heat);
+			const i = (y * w + x) * 4;
+			out[i] = src[i] * (1 - k) + c[0] * k;
+			out[i + 1] = src[i + 1] * (1 - k) + c[1] * k;
+			out[i + 2] = src[i + 2] * (1 - k) + c[2] * k;
+			out[i + 3] = 255;
+		}
+	}
+	return out;
+}
+
+function chromeTear(src: Uint8ClampedArray, w: number, h: number, t: number, amount: number): Uint8ClampedArray {
+	const out = new Uint8ClampedArray(src.length);
+	const u = w / 1080;
+	const tears = [0.2, 0.47, 0.74].map((p, i) => ((p + t * (0.12 + i * 0.04)) % 1) * h);
+	const reach = h * 0.04;
+	const specY = ((t * 0.45) % 1) * h;
+	for (let y = 0; y < h; y++) {
+		let band = 0;
+		let shift = 0;
+		for (let k = 0; k < tears.length; k++) {
+			const d = Math.abs(y - tears[k]);
+			if (d < reach) {
+				const n = 1 - d / reach;
+				if (n > band) band = n;
+				shift += n * 16 * u * (k % 2 === 0 ? -1 : 1);
+			}
+		}
+		const spec = Math.exp(-((y - specY) * (y - specY)) / (h * h * 0.004));
+		for (let x = 0; x < w; x++) {
+			const j = at(w, h, x + shift * amount, y);
+			const l = (src[j] + src[j + 1] + src[j + 2]) / 3;
+			const silver = l * 0.45 + 168;
+			const k = band * 0.78 * amount;
+			const i = (y * w + x) * 4;
+			const shine = spec * 0.4 * amount;
+			out[i] = Math.min(255, src[j] * (1 - k) + silver * k + 255 * shine);
+			out[i + 1] = Math.min(255, src[j + 1] * (1 - k) + (silver + 6) * k + 248 * shine);
+			out[i + 2] = Math.min(255, src[j + 2] * (1 - k) + (silver + 22) * k + 255 * shine);
+			out[i + 3] = 255;
+		}
+	}
+	return out;
+}
+
 function blendProtect(
 	src: Uint8ClampedArray,
 	fx: Uint8ClampedArray,
@@ -456,6 +626,12 @@ export function applyPreset(
 		case "scanline-flicker": fx = scanlineFlicker(src, w, h, tt, amount); break;
 		case "datamosh-smear": fx = datamosh(src, w, h, tt, amount); break;
 		case "neon-outline": fx = neonPixels(src, w, h, amount); break;
+		case "grey-static-ghost": fx = greyStaticGhost(src, w, h, tt, amount); break;
+		case "mono-noir-glitch": fx = monoNoirGlitch(src, w, h, tt, amount); break;
+		case "soft-holo-foil": fx = softHoloFoil(src, w, h, tt, amount); break;
+		case "neon-tube-edge": fx = neonTubeEdge(src, w, h, tt, amount); break;
+		case "thermal": fx = thermal(src, w, h, tt, amount); break;
+		case "chrome-tear": fx = chromeTear(src, w, h, tt, amount); break;
 		default: fx = src.slice();
 	}
 	return blendProtect(src, fx, protect, preset === "neon-outline" ? 1 : 1);

@@ -2,7 +2,8 @@
 
 import { applyPreset, foilTint, ghostFinish, ghostLayers, neonPixels } from "./effects";
 import { cardMetrics, fitConfession } from "./layout";
-import { cardCopy, FONT_SANS, FONT_SERIF, type ResolvedCard } from "./presets";
+import { applyOverlays } from "./overlays";
+import { cardBgBrightness, cardBgOpacity, cardCopy, cardLookAmount, FONT_SANS, FONT_SERIF, type ResolvedCard } from "./presets";
 
 export interface Bitmap { width: number; height: number }
 export interface CardAssets { background?: Bitmap | null; logo?: Bitmap | null }
@@ -289,20 +290,61 @@ function paintType(ctx: CanvasRenderingContext2D, card: ResolvedCard, style: Typ
 	ctx.restore();
 }
 
-function paintBase(ctx: CanvasRenderingContext2D, card: ResolvedCard, assets: CardAssets, withText: boolean) {
+function paintLiftedPhoto(
+	ctx: CanvasRenderingContext2D,
+	img: Bitmap,
+	w: number,
+	h: number,
+	brightness: number,
+	opacity: number,
+	make: MakeCanvas,
+) {
+	if (Math.abs(brightness - 1) < 0.001) {
+		ctx.save();
+		ctx.globalAlpha = opacity;
+		drawCover(ctx, img, w, h);
+		ctx.restore();
+		return;
+	}
+	const layer = make(w, h);
+	const lx = layer.getContext("2d");
+	drawCover(lx, img, w, h);
+	const image = lx.getImageData(0, 0, w, h);
+	const d = image.data;
+	for (let i = 0; i < d.length; i += 4) {
+		d[i] = Math.min(255, d[i] * brightness);
+		d[i + 1] = Math.min(255, d[i + 1] * brightness);
+		d[i + 2] = Math.min(255, d[i + 2] * brightness);
+	}
+	lx.putImageData(image, 0, 0);
+	ctx.save();
+	ctx.globalAlpha = opacity;
+	ctx.drawImage(layer as unknown as CanvasImageSource, 0, 0);
+	ctx.restore();
+}
+
+function paintBase(ctx: CanvasRenderingContext2D, card: ResolvedCard, assets: CardAssets, withText: boolean, make: MakeCanvas) {
 	const w = ctx.canvas.width;
 	const h = ctx.canvas.height;
 	ctx.clearRect(0, 0, w, h);
 	if (assets.background) {
-		drawCover(ctx, assets.background, w, h);
-		ctx.fillStyle = "rgba(5,6,12,0.5)";
-		ctx.fillRect(0, 0, w, h);
-		const veil = ctx.createLinearGradient(0, 0, 0, h);
-		veil.addColorStop(0, "rgba(5,6,12,0.25)");
-		veil.addColorStop(0.45, "rgba(5,6,12,0.45)");
-		veil.addColorStop(1, "rgba(5,6,12,0.62)");
-		ctx.fillStyle = veil;
-		ctx.fillRect(0, 0, w, h);
+		const opacity = cardBgOpacity(card);
+		const brightness = cardBgBrightness(card);
+		const plain = opacity >= 0.999 && Math.abs(brightness - 1) < 0.001;
+		if (!plain) paintScene(ctx, card, w, h);
+		if (plain) drawCover(ctx, assets.background, w, h);
+		else paintLiftedPhoto(ctx, assets.background, w, h, brightness, opacity, make);
+		const veilK = (plain ? 1 : Math.max(0, Math.min(1.75, 2 - brightness))) * (plain ? 1 : opacity);
+		if (veilK > 0.001) {
+			ctx.fillStyle = `rgba(5,6,12,${Math.min(0.92, 0.5 * veilK)})`;
+			ctx.fillRect(0, 0, w, h);
+			const veil = ctx.createLinearGradient(0, 0, 0, h);
+			veil.addColorStop(0, `rgba(5,6,12,${Math.min(0.95, 0.25 * veilK)})`);
+			veil.addColorStop(0.45, `rgba(5,6,12,${Math.min(0.95, 0.45 * veilK)})`);
+			veil.addColorStop(1, `rgba(5,6,12,${Math.min(0.95, 0.62 * veilK)})`);
+			ctx.fillStyle = veil;
+			ctx.fillRect(0, 0, w, h);
+		}
 	} else {
 		paintScene(ctx, card, w, h);
 		paintSubject(ctx, w, h);
@@ -393,6 +435,53 @@ function paintGhost(ctx: CanvasRenderingContext2D, base: CardCanvas, card: Resol
 	if (!card.logo) paintMonogram(ctx, w, h, "ghost");
 }
 
+function mixPixels(base: Uint8ClampedArray, fx: Uint8ClampedArray, amount: number): Uint8ClampedArray {
+	if (amount >= 0.999) return fx;
+	if (amount <= 0.001) return base;
+	const out = new Uint8ClampedArray(base.length);
+	for (let i = 0; i < base.length; i += 4) {
+		out[i] = base[i] + (fx[i] - base[i]) * amount;
+		out[i + 1] = base[i + 1] + (fx[i + 1] - base[i + 1]) * amount;
+		out[i + 2] = base[i + 2] + (fx[i + 2] - base[i + 2]) * amount;
+		out[i + 3] = 255;
+	}
+	return out;
+}
+
+/** Draw the words back on top of an overlay so a thin texture can't eat them. */
+function restoreType(ctx: CanvasRenderingContext2D, card: ResolvedCard, assets: CardAssets, look: number) {
+	const w = ctx.canvas.width;
+	const h = ctx.canvas.height;
+	const neon = card.preset === "neon-outline" && look > 0.001;
+	const ghost = card.preset === "holographic-ghost" && look > 0.001;
+	if (neon) {
+		paintType(ctx, card, "neon");
+		if (!assets.logo) paintMonogram(ctx, w, h, "neon");
+		return;
+	}
+	if (ghost) {
+		paintType(ctx, card, "ghost", 0.94);
+		if (!assets.logo) paintMonogram(ctx, w, h, "ghost");
+		return;
+	}
+	if (card.preset !== "none" && look > 0.001) {
+		paintType(ctx, card, "ink", 0.8);
+		return;
+	}
+	paintType(ctx, card, "ink", 1);
+	if (!assets.logo) paintMonogram(ctx, w, h, "ink");
+}
+
+function layOverlays(ctx: CanvasRenderingContext2D, card: ResolvedCard, assets: CardAssets, t: number, look: number) {
+	const list = (card.overlays ?? []).filter((o) => o.amount > 0.001);
+	if (!list.length) return;
+	const w = ctx.canvas.width;
+	const h = ctx.canvas.height;
+	const frame = ctx.getImageData(0, 0, w, h);
+	putPixels(ctx, applyOverlays(frame.data, w, h, t, list), w, h);
+	restoreType(ctx, card, assets, look);
+}
+
 /** Paint one frame. `frame / frameCount` loops; a still uses a mid-loop moment. */
 export function paintCard(
 	canvas: CardCanvas,
@@ -406,27 +495,42 @@ export function paintCard(
 	const w = canvas.width;
 	const h = canvas.height;
 	const t = frameCount <= 1 ? 0.32 : frame / frameCount;
+	const look = cardLookAmount(card);
 	const base = make(w, h);
 	const bctx = base.getContext("2d");
-	const neon = card.preset === "neon-outline";
-	paintBase(bctx, card, assets, !neon);
+	const useNeon = card.preset === "neon-outline" && look > 0.001;
+	paintBase(bctx, card, assets, !useNeon, make);
 
-	if (neon) {
+	if (card.preset === "none" || look <= 0.001) {
+		ctx.drawImage(base as unknown as CanvasImageSource, 0, 0);
+	} else if (useNeon) {
 		const img = bctx.getImageData(0, 0, w, h);
 		putPixels(ctx, neonPixels(img.data, w, h, 1), w, h);
 		paintType(ctx, card, "neon");
 		if (!assets.logo) paintMonogram(ctx, w, h, "neon");
-		return;
-	}
-	if (card.preset === "holographic-ghost") {
+		if (look < 0.999) {
+			const neonFrame = ctx.getImageData(0, 0, w, h).data;
+			const clean = make(w, h);
+			paintBase(clean.getContext("2d"), card, assets, true, make);
+			const cleanPx = clean.getContext("2d").getImageData(0, 0, w, h).data;
+			putPixels(ctx, mixPixels(cleanPx, neonFrame, look), w, h);
+		}
+	} else if (card.preset === "holographic-ghost") {
 		paintGhost(ctx, base, card, t, make);
-		return;
+		if (look < 0.999) {
+			const ghost = ctx.getImageData(0, 0, w, h).data;
+			const basePx = bctx.getImageData(0, 0, w, h).data;
+			putPixels(ctx, mixPixels(basePx, ghost, look), w, h);
+		}
+	} else {
+		const img = bctx.getImageData(0, 0, w, h);
+		const mask = textMask(make, card, w, h);
+		const fx = applyPreset(img.data, w, h, card.preset, t, mask, 1);
+		putPixels(ctx, fx, w, h);
+		paintType(ctx, card, "ink", 0.8);
+		if (look < 0.999) putPixels(ctx, mixPixels(img.data, ctx.getImageData(0, 0, w, h).data, look), w, h);
 	}
-	const img = bctx.getImageData(0, 0, w, h);
-	const mask = textMask(make, card, w, h);
-	const fx = applyPreset(img.data, w, h, card.preset, t, mask, 1);
-	putPixels(ctx, fx, w, h);
-	paintType(ctx, card, "ink", 0.8);
+	layOverlays(ctx, card, assets, t, look);
 }
 
 export function frameCountFor(seconds: number, fps = 12): number {
