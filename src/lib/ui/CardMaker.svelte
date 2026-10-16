@@ -28,6 +28,9 @@
 	let subtitle = $state((s0.subtitle as string) || "");
 	let handle = $state((s0.handle as string) || "@el_chapo_GB");
 	let showLink = $state(localStorage.getItem("glyph.showUnsaidLink") === "1");
+	let customLink = $state(localStorage.getItem("glyph.customUnsaidLink") ?? "");
+	type Fmt = "png-portrait" | "png-square" | "gif-full" | "gif-small" | "gif-both" | "video";
+	let fmt = $state<Fmt>((localStorage.getItem("glyph.exportFormat") as Fmt) || "png-portrait");
 	let preset = $state<PresetId>(knownPreset(s0.preset));
 	let inner = $state<InnerId>(knownInner(s0.inner));
 	let scene = $state<SceneId>((s0.scene as SceneId) || "dusk");
@@ -59,6 +62,7 @@
 			subtitle: subtitle.trim(),
 			handle: handle.trim(),
 			showLink,
+			customLink: customLink.trim(),
 			preset,
 			inner: preset === "holographic-ghost" ? inner : "none",
 			scene,
@@ -76,6 +80,8 @@
 
 	$effect(() => {
 		localStorage.setItem("glyph.showUnsaidLink", showLink ? "1" : "0");
+		localStorage.setItem("glyph.customUnsaidLink", customLink);
+		localStorage.setItem("glyph.exportFormat", fmt);
 	});
 
 	$effect(() => {
@@ -141,6 +147,15 @@
 		finally { busy = ""; }
 	}
 	const prog = (d: number, n: number) => (pct = Math.round((d / n) * 100));
+	function exportAs(f: Fmt) {
+		fmt = f;
+		if (f === "png-portrait") return run("Portrait PNG", () => exportCardPng(job(), assets(), "portrait"));
+		if (f === "png-square") return run("Square PNG", () => exportCardPng(job(), assets(), "square"));
+		if (f === "video") return run(video === "mp4" ? "MP4" : "Video", () => exportCardVideo(job(), assets(), prog));
+		const size = f === "gif-small" ? "small" : f === "gif-both" ? "both" : "full";
+		gifSize = size;
+		return run(size === "both" ? "Both GIFs" : size === "small" ? "Small GIF" : "GIF", () => exportCardGif(job(), assets(), prog, size));
+	}
 
 	let batchFile: File | null = $state(null);
 	let outDir = $state("");
@@ -176,7 +191,8 @@
 			<label>Subtitle <input bind:value={subtitle} placeholder="optional" data-proof="card-sub" /></label>
 			<label>Handle <input bind:value={handle} placeholder="@el_chapo_GB" data-proof="card-handle" /></label>
 			<label class="row"><input type="checkbox" bind:checked={showLink} data-proof="card-show-link" /> Show my Unsaid link</label>
-			<small>{showLink ? `The card carries ${copy.link}` : "Your Unsaid link and @el_chapo_GB are left off this card."}</small>
+			<label>Custom Unsaid link <input bind:value={customLink} placeholder="unsaid.fyi/their_name (optional)" data-proof="card-custom-link" /></label>
+			<small>{copy.link ? `The card carries ${copy.link}` : "No Unsaid link on this card."}{!showLink ? " Your link and @el_chapo_GB are left off." : ""}</small>
 		</div>
 		<div class="card">
 			<h3>Picture</h3>
@@ -248,18 +264,28 @@
 		</div>
 		<div class="card">
 			<h3>Save this card</h3>
-			<div class="seg" data-proof="card-gif-size">
-				<button class:on={gifSize === "full"} onclick={() => (gifSize = "full")}>GIF full</button>
-				<button class:on={gifSize === "small"} onclick={() => (gifSize = "small")}>GIF small</button>
-				<button class:on={gifSize === "both"} onclick={() => (gifSize = "both")}>GIF both</button>
-			</div>
-			<small>Full is 1080×1350. Small is 480×600 and stays under 2 MB for sharing.</small>
+			<label>Format
+				<select bind:value={fmt} data-proof="card-format">
+					<option value="png-portrait">PNG 1080×1350</option>
+					<option value="png-square">PNG 1080×1080</option>
+					<option value="gif-full">GIF full (1080×1350)</option>
+					<option value="gif-small">GIF small (480×600, under 2 MB)</option>
+					<option value="gif-both">GIF both sizes</option>
+					<option value="video">{video === "mp4" ? "MP4" : "WebM"} loop</option>
+				</select>
+			</label>
+			<button class="primary" onclick={() => exportAs(fmt)} disabled={!!busy} data-proof="card-export">{busy ? `${busy}… ${pct ? pct + "%" : ""}` : "⬇ Export"}</button>
 			<div class="seg">
-				<button onclick={() => run("Portrait PNG", () => exportCardPng(job(), assets(), "portrait"))} data-proof="card-png-portrait">PNG 1080×1350</button>
-				<button onclick={() => run("Square PNG", () => exportCardPng(job(), assets(), "square"))} data-proof="card-png-square">PNG 1080×1080</button>
-				<button onclick={() => run(gifSize === "both" ? "GIFs" : "GIF", () => exportCardGif(job(), assets(), prog, gifSize))} data-proof="card-gif">GIF</button>
-				<button onclick={() => run(video === "mp4" ? "MP4" : "Video", () => exportCardVideo(job(), assets(), prog))} data-proof="card-video">{video === "mp4" ? "MP4" : video ? "WebM" : "Video"}</button>
+				<button onclick={() => exportAs("png-portrait")} disabled={!!busy} data-proof="card-png-portrait">PNG</button>
+				<button onclick={() => exportAs("png-square")} disabled={!!busy} data-proof="card-png-square">PNG square</button>
+				<button onclick={() => exportAs("gif-full")} disabled={!!busy} data-proof="card-gif">GIF</button>
+				<button onclick={() => exportAs("gif-small")} disabled={!!busy} data-proof="card-gif-small">Small GIF</button>
+				<button onclick={() => exportAs("gif-both")} disabled={!!busy} data-proof="card-gif-both">Both GIFs</button>
+				<button onclick={() => exportAs("video")} disabled={!!busy} data-proof="card-video">{video === "mp4" ? "MP4" : video ? "WebM" : "Video"}</button>
 			</div>
+			<small>Each button saves straight to Downloads. GIFs take a few seconds; watch the progress on the Export button.</small>
+			{#if busy}<div class="bar"><i style="width:{pct}%"></i></div>{/if}
+			{#if note}<small data-proof="card-save-note">{note}</small>{/if}
 		</div>
 		<div class="card">
 			<h3>Batch</h3>
