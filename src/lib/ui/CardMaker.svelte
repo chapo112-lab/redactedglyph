@@ -27,6 +27,7 @@
 	let text = $state((s0.text as string) || "I rehearsed the apology and never sent it.");
 	let subtitle = $state((s0.subtitle as string) || "");
 	let handle = $state((s0.handle as string) || "@el_chapo_GB");
+	let showLink = $state(localStorage.getItem("glyph.showUnsaidLink") === "1");
 	let preset = $state<PresetId>(knownPreset(s0.preset));
 	let inner = $state<InnerId>(knownInner(s0.inner));
 	let scene = $state<SceneId>((s0.scene as SceneId) || "dusk");
@@ -57,6 +58,7 @@
 			text: text.replace(/\s+/g, " ").trim() || "Write the thing you haven't said.",
 			subtitle: subtitle.trim(),
 			handle: handle.trim(),
+			showLink,
 			preset,
 			inner: preset === "holographic-ghost" ? inner : "none",
 			scene,
@@ -71,6 +73,10 @@
 	}
 	const assets = () => ({ background, logo });
 	const copy = $derived(cardCopy(job()));
+
+	$effect(() => {
+		localStorage.setItem("glyph.showUnsaidLink", showLink ? "1" : "0");
+	});
 
 	$effect(() => {
 		localStorage.setItem(SAVE, JSON.stringify({ text, subtitle, handle, preset, inner, scene, seconds, lookAmount, bgBrightness, bgOpacity, overlays, gifSize }));
@@ -169,7 +175,8 @@
 			<textarea rows="4" bind:value={text} aria-label="Confession" data-proof="card-text" placeholder="The thing you haven't said"></textarea>
 			<label>Subtitle <input bind:value={subtitle} placeholder="optional" data-proof="card-sub" /></label>
 			<label>Handle <input bind:value={handle} placeholder="@el_chapo_GB" data-proof="card-handle" /></label>
-			<small>The card always carries {copy.link}</small>
+			<label class="row"><input type="checkbox" bind:checked={showLink} data-proof="card-show-link" /> Show my Unsaid link</label>
+			<small>{showLink ? `The card carries ${copy.link}` : "Your Unsaid link and @el_chapo_GB are left off this card."}</small>
 		</div>
 		<div class="card">
 			<h3>Picture</h3>

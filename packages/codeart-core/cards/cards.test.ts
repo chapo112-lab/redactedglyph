@@ -36,6 +36,9 @@ test("the card carries the Unsaid link and handle", () => {
 	expect(cardCopy({ handle: "" })).toEqual({ brand: "UNSAID", link: UNSAID.link, handle: "@el_chapo_GB" });
 	expect(cardCopy({ handle: "someone" }).handle).toBe("@someone");
 	expect(UNSAID.link).toBe("unsaid.fyi/el_chapo_GB");
+	expect(cardCopy({ handle: "", showLink: false })).toEqual({ brand: "UNSAID", link: "", handle: "" });
+	expect(cardCopy({ handle: "@el_chapo_GB", showLink: false }).handle).toBe("");
+	expect(cardCopy({ handle: "friend", showLink: false }).handle).toBe("@friend");
 });
 
 test("a long confession shrinks instead of overflowing", () => {
