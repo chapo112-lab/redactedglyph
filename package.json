@@ -1,15 +1,19 @@
 {
   "name": "redactedglyph",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "bin": {
+    "glyph-card": "scripts/glyph-card.ts"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "test": "bun test",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "guide": "bun scripts/build-guide.ts",
-    "shots": "bun scripts/shots.ts"
+    "shots": "bun scripts/shots.ts",
+    "glyph-card": "bun scripts/glyph-card.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
@@ -22,6 +26,7 @@
     "vite": "^6.4.3"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.0.11",
     "gifenc": "^1.0.3"
   }
 }

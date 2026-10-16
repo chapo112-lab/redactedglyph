@@ -4,7 +4,7 @@ export const HELP: HelpSection[] = [
 	{ id: "start", title: "Getting started", body: [
 		"redactedGlyph turns pictures, logos and words into code art: ASCII, rainbow code, braille, runes and more.",
 		"Start it by double-clicking Start redactedGlyph on your Desktop. It opens in your browser at http://127.0.0.1:8797. If another program on your computer already uses that port, the launcher leaves it alone, starts redactedGlyph on the next free port (8798, 8799 …) and opens that instead. It checks that the page really is redactedGlyph before opening it.",
-		"Work left to right through the tabs: Make, Characters, Palettes, Animate, Export. The version number is in the top right, so you can tell if you have the newest build.",
+		"Work left to right through the tabs: Make, Characters, Palettes, Animate, Card Maker, Export. The version number is in the top right, so you can tell if you have the newest build.",
 	] },
 ];
 HELP.push({ id: "make", title: "Make", body: [
@@ -39,6 +39,13 @@ HELP.push({ id: "animate", title: "Animate", body: [
 	"Pulse the glow to the beat: type the song's BPM. The loop always holds a whole number of beats, so it repeats without a jump.",
 	"Length and frames per second set the loop. Shorter loops and fewer frames make smaller GIFs.",
 ] });
+HELP.push({ id: "cards", title: "Card Maker", body: [
+	"Card Maker builds glitch-art prompt cards for Unsaid (unsaid.fyi/el_chapo_GB, @el_chapo_GB). Type a short confession, and if you want a subtitle and a handle. Add a background image or pick a scene, and an optional logo.",
+	"Ten looks, one click each. Color Peel is the angled RGB peel with wavy edges. HOLOGRAPHIC GHOST is the key look: soft offset echoes of the text and the figure, with an iridescent color that drifts. It stays readable. Choose Inside the ghost to run another look inside those echoes.",
+	"Save a portrait PNG (1080×1350), a square PNG (1080×1080), and a looping GIF or MP4 of 2, 3 or 4 seconds. The type is drawn back on top of the effect so the words stay readable.",
+	"Batch: a JSON or CSV with id, text, preset and notes. Render batch writes a folder per id on this computer (default ~/Unsaid/cards). From a terminal, in the redactedGlyph folder: bun run glyph-card -- --in requests.json --out dir",
+	"A sample list lives at scripts/fixtures/unsaid-cards.json.",
+] });
 HELP.push({ id: "export", title: "Export & send to redactedMosh", body: [
 	"Pick a width (512, 1080, 2160 or your own). The art is redrawn at that size, so it stays sharp.",
 	"PNG and see-through PNG are stills. GIF is the animated loop (up to 1080 wide to keep files reasonable). MP4 or WebM records the loop in real time. Chrome and Safari make MP4; other browsers make WebM. SVG is real text that stays sharp at any size. Text gives the plain characters.",
@@ -46,8 +53,8 @@ HELP.push({ id: "export", title: "Export & send to redactedMosh", body: [
 	"Files you export go to your browser's Downloads folder.",
 ] });
 HELP.push({ id: "install", title: "Install, update & troubleshooting", body: [
-	"Mac: double-click Update redacted Suite on your Desktop. It downloads redactedGlyph next to redactedMosh the first time. Then, once, open Terminal and run: bash ~/redactedglyph/launchers/install-launchers.sh to add the Start redactedGlyph icon. After that, just double-click Start redactedGlyph.",
-	"Zorin PC: same steps. Right-click any redacted launcher and pick Update (git pull) and start, then run bash ~/redactedglyph/launchers/install-launchers.sh once. If the Desktop says the launcher is untrusted, right-click it and pick Allow Launching.",
+	"Mac: double-click Update redacted Suite on your Desktop. It downloads redactedGlyph next to redactedMosh the first time. Then, once, open Terminal and run: bash ~/redactedglyph/launchers/install-launchers.sh to add the Start redactedGlyph icon. After that, just double-click Start redactedGlyph. To update the copy in Claude Projects and keep port 8800: cd \"/Users/chapo/Desktop/Claude Projects/redactedglyph\" then git pull --ff-only then bun install then REDACTED_GLYPH_PORT=8800 ~/.local/share/redacted/redacted.sh start glyph",
+	"Zorin PC: same steps. Right-click any redacted launcher and pick Update (git pull) and start, then run bash ~/redactedglyph/launchers/install-launchers.sh once. If the Desktop says the launcher is untrusted, right-click it and pick Allow Launching. By hand: cd ~/redactedglyph && git pull --ff-only && bun install then ~/.local/share/redacted/redacted.sh start glyph",
 	"It needs Bun (the same as redactedMosh). Chrome works best. Safari works, but use Chrome if something acts up.",
 	"Symbols showing as empty boxes? That computer is missing a font. The Characters tab will say so and swap them. On Zorin, sudo apt install fonts-noto fonts-noto-extra fonts-symbola adds most symbols.",
 	"Opened a different project instead? Older launchers used port 8790, which other apps also use. Double-click Update redacted Suite: the new launcher uses 8797 and checks it found redactedGlyph before opening the browser. Still wrong? In Terminal, from your redactedMosh folder, run: bash launchers/repair.sh",
