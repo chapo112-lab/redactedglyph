@@ -125,6 +125,8 @@ export interface ResolvedCard {
 	text: string;
 	subtitle: string;
 	handle: string;
+	/** Stamp the Unsaid link and default @el_chapo_GB handle. Omitted means true. */
+	showLink?: boolean;
 	preset: PresetId;
 	inner: InnerId;
 	scene: SceneId;
@@ -204,7 +206,9 @@ export function cardBgOpacity(card: { bgOpacity?: number }): number {
 
 export const presetById = (id: PresetId) => PRESETS.find((p) => p.id === id) ?? PRESETS[0];
 
-export function cardCopy(card: Pick<ResolvedCard, "handle">) {
-	const handle = card.handle.trim() || UNSAID.handle;
-	return { brand: UNSAID.brand, link: UNSAID.link, handle: handle.startsWith("@") ? handle : `@${handle}` };
+export function cardCopy(card: Pick<ResolvedCard, "handle"> & { showLink?: boolean }) {
+	const show = card.showLink !== false;
+	let handle = card.handle.trim() || (show ? UNSAID.handle : "");
+	if (!show && handle.replace(/^@/, "").toLowerCase() === UNSAID.handle.slice(1).toLowerCase()) handle = "";
+	return { brand: UNSAID.brand, link: show ? UNSAID.link : "", handle: !handle || handle.startsWith("@") ? handle : `@${handle}` };
 }
