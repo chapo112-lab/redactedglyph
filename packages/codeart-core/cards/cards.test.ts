@@ -3,22 +3,32 @@ import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCanvas } from "@napi-rs/canvas";
-import { PRESETS, UNSAID, resolvePreset, cardCopy, clampSeconds } from "./presets";
+import { PRESETS, UNSAID, gifExportSizes, resolveGifSize, resolvePreset, cardCopy, clampSeconds } from "./presets";
 import { fitConfession, measureApprox } from "./layout";
 import { CardParseError, parseCards, safeId } from "./parse";
 import { ghostLayers } from "./effects";
+import { applyOverlays } from "./overlays";
+import { encodeShareGif } from "./gif";
 import { paintCard, type CardCanvas, type MakeCanvas } from "./paint";
 import { registerCardFonts } from "../../../server/render-cards";
 
-test("ten one-click looks, with Color Peel leading and HOLOGRAPHIC GHOST as the key", () => {
-	expect(PRESETS).toHaveLength(10);
-	expect(new Set(PRESETS.map((p) => p.id)).size).toBe(10);
+test("sixteen looks plus None, with Color Peel leading and HOLOGRAPHIC GHOST as the key", () => {
+	expect(PRESETS).toHaveLength(17);
+	expect(new Set(PRESETS.map((p) => p.id)).size).toBe(17);
 	expect(PRESETS[0].id).toBe("color-peel");
 	expect(PRESETS[0].lead).toBe(true);
 	expect(PRESETS.find((p) => p.id === "holographic-ghost")?.label).toBe("HOLOGRAPHIC GHOST");
+	expect(PRESETS.find((p) => p.id === "none")?.label).toBe("None");
 	expect(resolvePreset("Color Peel")).toBe("color-peel");
 	expect(resolvePreset("HOLOGRAPHIC GHOST")).toBe("holographic-ghost");
 	expect(resolvePreset("peel up left")).toBe("peel-up-left");
+	expect(resolvePreset("None")).toBe("none");
+	expect(resolvePreset("Grey Static Ghost")).toBe("grey-static-ghost");
+	expect(resolvePreset("Mono Noir Glitch")).toBe("mono-noir-glitch");
+	expect(resolvePreset("Soft Holo Foil")).toBe("soft-holo-foil");
+	expect(resolvePreset("Neon Tube Edge")).toBe("neon-tube-edge");
+	expect(resolvePreset("Thermal")).toBe("thermal");
+	expect(resolvePreset("Chrome Tear")).toBe("chrome-tear");
 	expect(resolvePreset("nope")).toBeNull();
 });
 
@@ -56,6 +66,76 @@ test("JSON and CSV batches name a folder per id", () => {
 	expect(() => parseCards('[{"id":"../etc","text":"x","preset":"Color Peel"}]')).toThrow(CardParseError);
 	expect(() => safeId("..")).toThrow(CardParseError);
 	expect(() => parseCards('[{"id":"a","text":"x","preset":"Color Peel"},{"id":"a","text":"y","preset":"Color Peel"}]')).toThrow(/share the id/);
+});
+
+test("batch rows keep look intensity, background sliders, overlays and gif size", () => {
+	const [card] = parseCards(JSON.stringify([{
+		id: "quiet",
+		text: "Hello",
+		preset: "None",
+		lookAmount: 0.4,
+		bgBrightness: 1.6,
+		bgOpacity: 0.5,
+		overlays: "scanlines:0.3; film grain; soft vignette:0.8",
+		size: "both",
+	}]));
+	expect(card.preset).toBe("none");
+	expect(card.lookAmount).toBe(0.4);
+	expect(card.bgBrightness).toBe(1.6);
+	expect(card.bgOpacity).toBe(0.5);
+	expect(card.gifSize).toBe("both");
+	expect(card.overlays?.map((o) => o.id)).toEqual(["scanlines", "grain", "vignette"]);
+	expect(card.overlays?.[0].amount).toBe(0.3);
+	expect(card.overlays?.[2].amount).toBe(0.8);
+	const mapped = parseCards(JSON.stringify([{ id: "m", text: "Hi", preset: "Thermal", overlays: { dust: 0.2, nope: 1 } }]));
+	expect(mapped[0].preset).toBe("thermal");
+	expect(mapped[0].overlays).toEqual([{ id: "dust", amount: 0.2 }]);
+	expect(mapped[0].lookAmount).toBe(1);
+	expect(mapped[0].gifSize).toBeUndefined();
+});
+
+test("gif sizes are full, a 480-wide share, or both", () => {
+	expect(gifExportSizes("full")[0]).toMatchObject({ width: 1080, height: 1350, file: "loop.gif", share: false });
+	expect(gifExportSizes("small")[0]).toMatchObject({ width: 480, height: 600, file: "loop-small.gif", share: true });
+	expect(gifExportSizes("both").map((s) => s.id)).toEqual(["full", "small"]);
+	expect(gifExportSizes("both", 0.25)).toHaveLength(1);
+	expect(resolveGifSize("share")).toBe("small");
+	expect(resolveGifSize("ALL")).toBe("both");
+	expect(resolveGifSize(undefined)).toBe("full");
+});
+
+test("overlays stack and a share gif stays under 2 MB", () => {
+	const src = new Uint8ClampedArray(48 * 60 * 4);
+	for (let i = 0; i < src.length; i += 4) {
+		src[i] = (i / 4) % 255;
+		src[i + 1] = 80;
+		src[i + 2] = 140;
+		src[i + 3] = 255;
+	}
+	const one = applyOverlays(src, 48, 60, 0.2, [{ id: "scanlines", amount: 0.8 }]);
+	const two = applyOverlays(src, 48, 60, 0.2, [{ id: "scanlines", amount: 0.8 }, { id: "vignette", amount: 0.9 }]);
+	expect(applyOverlays(src, 48, 60, 0.2, [])).toBe(src);
+	expect(one).not.toBe(src);
+	let differ = false;
+	for (let i = 0; i < one.length; i++) if (one[i] !== two[i]) differ = true;
+	expect(differ).toBe(true);
+	const frames: Uint8ClampedArray[] = [];
+	for (let f = 0; f < 8; f++) {
+		const frame = new Uint8ClampedArray(120 * 150 * 4);
+		for (let y = 0; y < 150; y++) {
+			for (let x = 0; x < 120; x++) {
+				const i = (y * 120 + x) * 4;
+				frame[i] = (x * 3 + f * 20) % 256;
+				frame[i + 1] = (y * 2) % 256;
+				frame[i + 2] = (x + y + f * 8) % 256;
+				frame[i + 3] = 255;
+			}
+		}
+		frames.push(frame);
+	}
+	const gif = encodeShareGif(frames, 120, 150, 80, 2_000_000);
+	expect(gif.byteLength).toBeLessThanOrEqual(2_000_000);
+	expect(String.fromCharCode(...gif.subarray(0, 6))).toBe("GIF89a");
 });
 
 test("ghost layers drift and can carry another look", () => {
@@ -175,6 +255,50 @@ test("glyph-card writes a folder of stills and a loop", async () => {
 	expect(readFileSync(join(out, "one", "loop.mp4")).subarray(4, 8).toString()).toBe("ftyp");
 	expect(readFileSync(join(out, "one", "notes.txt"), "utf8")).toContain("keep");
 }, 60_000);
+
+test("None and a zero look intensity match, and a brighter photo is brighter", () => {
+	registerCardFonts();
+	const paint = (preset: "none" | "color-peel", lookAmount: number, brightness = 1) => {
+		const canvas = createCanvas(180, 220);
+		const bg = createCanvas(40, 40);
+		bg.getContext("2d").fillStyle = "#204060";
+		bg.getContext("2d").fillRect(0, 0, 40, 40);
+		paintCard(canvas as unknown as CardCanvas, {
+			id: "n", text: "Say it.", subtitle: "", handle: "", preset, inner: "none", scene: "dusk", notes: "", seconds: 3,
+			lookAmount, bgBrightness: brightness, bgOpacity: 1,
+		}, { background: bg as unknown as { width: number; height: number } }, 2, 8, make);
+		return canvas.getContext("2d").getImageData(0, 0, 180, 220).data;
+	};
+	const none = paint("none", 1);
+	const off = paint("color-peel", 0);
+	expect(signature(none, 180, 220)).toBe(signature(off, 180, 220));
+	const dim = paint("none", 1, 0.3);
+	const bright = paint("none", 1, 1.8);
+	const mean = (data: Uint8ClampedArray) => {
+		let s = 0;
+		let n = 0;
+		for (let i = 0; i < data.length; i += 16) { s += data[i] + data[i + 1] + data[i + 2]; n++; }
+		return s / n;
+	};
+	expect(mean(bright)).toBeGreaterThan(mean(dim) + 15);
+});
+
+test("a small share gif is 480 wide and under 2 MB", async () => {
+	const out = mkdtempSync(join(tmpdir(), "glyph-card-small-"));
+	const proc = Bun.spawn([
+		"bun", "scripts/glyph-card.ts", "--text", "I never sent it.", "--preset", "Color Peel",
+		"--id", "share", "--out", out, "--size", "small", "--seconds", "2", "--no-mp4", "--no-png",
+	], { stdout: "pipe", stderr: "pipe" });
+	const code = await proc.exited;
+	const err = await new Response(proc.stderr).text();
+	expect(code, err).toBe(0);
+	const gif = readFileSync(join(out, "share", "loop-small.gif"));
+	expect(gif.subarray(0, 6).toString()).toBe("GIF89a");
+	expect(gif.readUInt16LE(6)).toBe(480);
+	expect(gif.readUInt16LE(8)).toBe(600);
+	expect(gif.byteLength).toBeLessThanOrEqual(2_000_000);
+	expect(readdirSync(join(out, "share"))).not.toContain("loop.gif");
+}, 120_000);
 
 test("a full portrait still is 1080 by 1350", () => {
 	registerCardFonts();

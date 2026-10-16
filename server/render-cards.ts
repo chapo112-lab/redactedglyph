@@ -5,9 +5,9 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
-import { encodeGif } from "../packages/codeart-core/cards/gif";
+import { encodeGif, encodeShareGif } from "../packages/codeart-core/cards/gif";
 import { paintCard, frameCountFor, type Bitmap, type CardCanvas, type MakeCanvas } from "../packages/codeart-core/cards/paint";
-import { CARD_FPS, CARD_SIZES, type ResolvedCard } from "../packages/codeart-core/cards/presets";
+import { CARD_FPS, CARD_SIZES, GIF_SHARE_MAX_BYTES, gifExportSizes, type GifExportSize, type GifSizeId, type ResolvedCard } from "../packages/codeart-core/cards/presets";
 import { safeId } from "../packages/codeart-core/cards/parse";
 
 const make: MakeCanvas = (width, height) => createCanvas(width, height) as unknown as CardCanvas;
@@ -85,33 +85,42 @@ function ffmpegRaw(args: string[], frames: Uint8Array[]): Promise<void> {
 	});
 }
 
-async function writeLoop(frames: Uint8Array[], width: number, height: number, fps: number, dir: string, gif: boolean, mp4: boolean, warnings: string[]) {
+function clampedFrames(frames: Uint8Array[]): Uint8ClampedArray[] {
+	return frames.map((f) => new Uint8ClampedArray(f.buffer, f.byteOffset, f.byteLength));
+}
+
+async function writeGifFile(frames: Uint8Array[], size: GifExportSize, fps: number, dir: string, warnings: string[]) {
+	const file = join(dir, size.file);
 	const delay = Math.round(1000 / fps);
-	if (gif) {
-		let wrote = false;
-		try {
-			await ffmpegRaw([
-				"-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${width}x${height}`, "-r", String(fps), "-i", "pipe:0",
-				"-filter_complex", "[0:v]split[s0][s1];[s0]palettegen=stats_mode=diff:max_colors=128[p];[s1][p]paletteuse=dither=bayer",
-				"-loop", "0", join(dir, "loop.gif"),
-			], frames);
-			wrote = true;
-		} catch { /* fall through to the pure-JS encoder */ }
-		if (!wrote) {
-			const clamped = frames.map((f) => new Uint8ClampedArray(f.buffer, f.byteOffset, f.byteLength));
-			writeFileSync(join(dir, "loop.gif"), encodeGif(clamped, width, height, delay));
+	if (size.share) {
+		const bytes = encodeShareGif(clampedFrames(frames), size.width, size.height, delay, GIF_SHARE_MAX_BYTES);
+		writeFileSync(file, bytes);
+		if (bytes.byteLength > GIF_SHARE_MAX_BYTES) {
+			warnings.push(`Small GIF is ${(bytes.byteLength / 1_000_000).toFixed(1)} MB, over the 2 MB share target.`);
 		}
+		return;
 	}
-	if (mp4) {
-		try {
-			await ffmpegRaw([
-				"-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${width}x${height}`, "-r", String(fps), "-i", "pipe:0",
-				"-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-preset", "veryfast", "-crf", "18",
-				join(dir, "loop.mp4"),
-			], frames);
-		} catch (e) {
-			warnings.push(`MP4 skipped (${(e as Error).message.split("\n")[0]}). Install ffmpeg to get loop.mp4.`);
-		}
+	let wrote = false;
+	try {
+		await ffmpegRaw([
+			"-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${size.width}x${size.height}`, "-r", String(fps), "-i", "pipe:0",
+			"-filter_complex", "[0:v]split[s0][s1];[s0]palettegen=stats_mode=diff:max_colors=128[p];[s1][p]paletteuse=dither=bayer",
+			"-loop", "0", file,
+		], frames);
+		wrote = true;
+	} catch { /* fall through to the pure-JS encoder */ }
+	if (!wrote) writeFileSync(file, encodeGif(clampedFrames(frames), size.width, size.height, delay));
+}
+
+async function writeMp4(frames: Uint8Array[], width: number, height: number, fps: number, dir: string, warnings: string[]) {
+	try {
+		await ffmpegRaw([
+			"-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${width}x${height}`, "-r", String(fps), "-i", "pipe:0",
+			"-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-preset", "veryfast", "-crf", "18",
+			join(dir, "loop.mp4"),
+		], frames);
+	} catch (e) {
+		warnings.push(`MP4 skipped (${(e as Error).message.split("\n")[0]}). Install ffmpeg to get loop.mp4.`);
 	}
 }
 
@@ -123,6 +132,8 @@ export interface RenderOptions {
 	gif?: boolean;
 	mp4?: boolean;
 	png?: boolean;
+	/** full, small (480 wide), or both. A card's own gifSize wins. */
+	gifSize?: GifSizeId;
 	homeOnly?: boolean;
 	onCard?: (id: string, index: number, total: number) => void;
 }
@@ -156,23 +167,36 @@ export async function renderCards(cards: ResolvedCard[], opts: RenderOptions) {
 			}
 		}
 		if (wantGif || wantMp4) {
-			const portrait = CARD_SIZES[0];
-			const width = even(portrait.width * scale);
-			const height = even(portrait.height * scale);
+			const gifSize = card.gifSize ?? opts.gifSize ?? "full";
+			const sizes = gifExportSizes(wantGif ? gifSize : "full", scale);
 			const count = frameCountFor(card.seconds, fps);
-			const frames: Uint8Array[] = [];
-			for (let f = 0; f < count; f++) {
-				const canvas = make(width, height);
-				paintCard(canvas, card, assets, f, count, make);
-				const px = pixelsOf(canvas);
-				frames.push(Buffer.from(px.buffer, px.byteOffset, px.byteLength));
+			const paintFrames = (width: number, height: number) => {
+				const frames: Uint8Array[] = [];
+				for (let f = 0; f < count; f++) {
+					const canvas = make(width, height);
+					paintCard(canvas, card, assets, f, count, make);
+					const px = pixelsOf(canvas);
+					frames.push(Buffer.from(px.buffer, px.byteOffset, px.byteLength));
+				}
+				return frames;
+			};
+			const full = sizes.find((s) => s.id === "full") ?? gifExportSizes("full", scale)[0];
+			if (wantMp4 || (wantGif && sizes.some((s) => s.id === "full"))) {
+				const frames = paintFrames(full.width, full.height);
+				if (wantGif && sizes.some((s) => s.id === "full")) await writeGifFile(frames, full, fps, dir, warnings);
+				if (wantMp4) await writeMp4(frames, full.width, full.height, fps, dir, warnings);
 			}
-			await writeLoop(frames, width, height, fps, dir, wantGif, wantMp4, warnings);
+			if (wantGif) {
+				const small = sizes.find((s) => s.id === "small");
+				if (small) await writeGifFile(paintFrames(small.width, small.height), small, fps, dir, warnings);
+			}
 		}
 		if (card.notes) writeFileSync(join(dir, "notes.txt"), card.notes + "\n");
 		writeFileSync(join(dir, "card.json"), JSON.stringify({
 			id: card.id, text: card.text, subtitle: card.subtitle, handle: card.handle,
 			preset: card.preset, inner: card.inner, scene: card.scene, seconds: card.seconds, notes: card.notes,
+			lookAmount: card.lookAmount ?? 1, bgBrightness: card.bgBrightness ?? 1, bgOpacity: card.bgOpacity ?? 1,
+			overlays: card.overlays ?? [], gifSize: card.gifSize ?? opts.gifSize ?? "full",
 		}, null, 2));
 		made.push(dir);
 	}

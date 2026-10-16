@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseCards, CardParseError, safeId } from "../packages/codeart-core/cards/parse";
-import { clampSeconds, resolveInner, resolvePreset, resolveScene, type ResolvedCard } from "../packages/codeart-core/cards/presets";
+import { resolveOverlays } from "../packages/codeart-core/cards/overlays";
+import { clampBrightness, clampLook, clampOpacity, clampSeconds, resolveGifSize, resolveInner, resolvePreset, resolveScene, type ResolvedCard } from "../packages/codeart-core/cards/presets";
 import { defaultCardDir, renderCards } from "../server/render-cards";
 
 function arg(name: string): string | undefined {
@@ -37,6 +38,11 @@ if (flag("--help") || flag("-h")) {
   --inner      a second look layered inside HOLOGRAPHIC GHOST
   --seconds    2, 3, or 4
   --scale      1 is full size (1080). Lower is a draft.
+  --size       full (1080 wide), small (480 wide, under 2 MB), or both
+  --look-amount   0 to 1. How strong the look is. 1 is the default.
+  --bg-brightness 0 to 2. 1 is the usual veil. Higher shows a dim photo.
+  --bg-opacity    0 to 1. How much the background photo covers the scene.
+  --overlays   stackable, e.g. scanlines:0.4,grain,vignette:0.5
   --no-gif     skip the loop GIF
   --no-mp4     skip the loop MP4
   --no-png     skip the stills
@@ -69,6 +75,11 @@ try {
 			seconds: clampSeconds(arg("--seconds") ? Number(arg("--seconds")) : undefined),
 			background: arg("--background"),
 			logo: arg("--logo"),
+			lookAmount: arg("--look-amount") ? clampLook(Number(arg("--look-amount"))) : undefined,
+			bgBrightness: arg("--bg-brightness") ? clampBrightness(Number(arg("--bg-brightness"))) : undefined,
+			bgOpacity: arg("--bg-opacity") ? clampOpacity(Number(arg("--bg-opacity"))) : undefined,
+			overlays: arg("--overlays") ? resolveOverlays(arg("--overlays")) : undefined,
+			gifSize: arg("--size") ? resolveGifSize(arg("--size")) : undefined,
 		}];
 	} else fail("Give --in requests.json or --text \"...\". Try glyph-card --help");
 } catch (e) {
@@ -84,6 +95,7 @@ const result = await renderCards(cards, {
 	gif: !flag("--no-gif"),
 	mp4: !flag("--no-mp4"),
 	png: !flag("--no-png"),
+	gifSize: arg("--size") ? resolveGifSize(arg("--size")) : "full",
 	onCard: (id, index, total) => console.log(`  ${index + 1}/${total}  ${id}`),
 });
 for (const w of result.warnings) console.warn(`  warning: ${w}`);

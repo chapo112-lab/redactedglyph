@@ -9,5 +9,12 @@
   { "id": "datamosh-smear", "text": "I said I was fine in four chats.", "preset": "Datamosh Smear", "scene": "static", "notes": "" },
   { "id": "neon-outline", "text": "Say the thing you keep editing out.", "preset": "Neon Outline", "scene": "void", "subtitle": "unsaid", "notes": "Magenta tube, cyan inner glow, black." },
   { "id": "holographic-ghost", "text": "Some things stay unsaid on purpose.", "preset": "HOLOGRAPHIC GHOST", "scene": "aurora", "subtitle": "for the night", "handle": "@el_chapo_GB", "notes": "Key preset." },
-  { "id": "holographic-ghost-peel", "text": "Some things stay unsaid on purpose.", "preset": "HOLOGRAPHIC GHOST", "inner": "Color Peel", "scene": "aurora", "subtitle": "for the night", "notes": "Color Peel layered inside the ghost." }
+  { "id": "holographic-ghost-peel", "text": "Some things stay unsaid on purpose.", "preset": "HOLOGRAPHIC GHOST", "inner": "Color Peel", "scene": "aurora", "subtitle": "for the night", "notes": "Color Peel layered inside the ghost." },
+  { "id": "grey-static-ghost", "text": "I went quiet and the static stayed.", "preset": "Grey Static Ghost", "scene": "static", "lookAmount": 0.8, "notes": "Grey echo." },
+  { "id": "mono-noir-glitch", "text": "I said it in black and white.", "preset": "Mono Noir Glitch", "scene": "void", "notes": "" },
+  { "id": "soft-holo-foil", "text": "The light moved and I didn't.", "preset": "Soft Holo Foil", "scene": "aurora", "notes": "" },
+  { "id": "neon-tube-edge", "text": "I traced the edge and stopped.", "preset": "Neon Tube Edge", "scene": "booth", "notes": "Tubes on the photo, not a black field." },
+  { "id": "thermal", "text": "I ran hot and said nothing.", "preset": "Thermal", "scene": "signal", "lookAmount": 0.9, "notes": "" },
+  { "id": "chrome-tear", "text": "I tore it up and kept the pieces.", "preset": "Chrome Tear", "scene": "paper", "notes": "" },
+  { "id": "none-overlays", "text": "I let the picture speak.", "preset": "None", "scene": "dusk", "overlays": [{ "id": "scanlines", "amount": 0.45 }, { "id": "grain", "amount": 0.35 }, { "id": "vignette", "amount": 0.5 }], "bgBrightness": 1.5, "bgOpacity": 1, "size": "small", "notes": "No look. Thin overlays. Small GIF." }
 ]

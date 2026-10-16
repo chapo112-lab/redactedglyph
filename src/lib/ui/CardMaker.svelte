@@ -1,21 +1,41 @@
 <script lang="ts">
-	import { PRESETS, SCENES, cardCopy, clampSeconds, type InnerId, type PresetId, type ResolvedCard, type SceneId } from "../../../packages/codeart-core/cards/presets";
+	import { PRESETS, SCENES, cardCopy, clampBrightness, clampLook, clampOpacity, clampSeconds, type GifSizeId, type InnerId, type PresetId, type ResolvedCard, type SceneId } from "../../../packages/codeart-core/cards/presets";
+	import { OVERLAYS, resolveOverlays, type OverlayId, type OverlaySetting } from "../../../packages/codeart-core/cards/overlays";
 	import { paintCard, frameCountFor, type Bitmap, type CardCanvas } from "../../../packages/codeart-core/cards/paint";
 	import { CARD_FPS } from "../../../packages/codeart-core/cards/presets";
 	import { cardVideoLabel, exportCardGif, exportCardPng, exportCardVideo, fontsReady, loadImageFile, makeCanvas } from "../cards/browser";
 	import { uiSound } from "../sound/ui-sound";
 
-	const SAVE = "redactedglyph.cards.v1";
-	function saved() { try { return JSON.parse(localStorage.getItem(SAVE) || "{}"); } catch { return {}; } }
+	const SAVE = "redactedglyph.cards.v2";
+	function saved() {
+		try {
+			const next = localStorage.getItem(SAVE);
+			if (next) return JSON.parse(next);
+			return JSON.parse(localStorage.getItem("redactedglyph.cards.v1") || "{}");
+		} catch { return {}; }
+	}
 	const s0 = saved();
+	function knownPreset(v: unknown): PresetId {
+		return PRESETS.some((p) => p.id === v) ? (v as PresetId) : "holographic-ghost";
+	}
+	function knownInner(v: unknown): InnerId {
+		if (v === "none" || v == null || v === "") return "none";
+		const hit = PRESETS.find((p) => p.id === v && p.id !== "holographic-ghost" && p.id !== "none");
+		return (hit?.id as InnerId) ?? "none";
+	}
 
 	let text = $state((s0.text as string) || "I rehearsed the apology and never sent it.");
 	let subtitle = $state((s0.subtitle as string) || "");
 	let handle = $state((s0.handle as string) || "@el_chapo_GB");
-	let preset = $state<PresetId>((s0.preset as PresetId) || "holographic-ghost");
-	let inner = $state<InnerId>((s0.inner as InnerId) || "none");
+	let preset = $state<PresetId>(knownPreset(s0.preset));
+	let inner = $state<InnerId>(knownInner(s0.inner));
 	let scene = $state<SceneId>((s0.scene as SceneId) || "dusk");
 	let seconds = $state(clampSeconds(s0.seconds as number));
+	let lookAmount = $state(clampLook(s0.lookAmount as number));
+	let bgBrightness = $state(clampBrightness(s0.bgBrightness as number));
+	let bgOpacity = $state(clampOpacity(s0.bgOpacity as number));
+	let overlays = $state<OverlaySetting[]>(resolveOverlays(s0.overlays));
+	let gifSize = $state<GifSizeId>(s0.gifSize === "small" || s0.gifSize === "both" ? s0.gifSize : "full");
 	let shape = $state<"portrait" | "square">("portrait");
 	let background = $state<Bitmap | null>(null);
 	let logo = $state<Bitmap | null>(null);
@@ -26,8 +46,10 @@
 	let note = $state("");
 	let frame = $state(0);
 	let canvas: HTMLCanvasElement | undefined = $state();
-	const inners = PRESETS.filter((p) => p.id !== "holographic-ghost");
+	const looks = [PRESETS.find((p) => p.id === "none")!, ...PRESETS.filter((p) => p.id !== "none")];
+	const inners = PRESETS.filter((p) => p.id !== "holographic-ghost" && p.id !== "none");
 	const video = cardVideoLabel();
+	const overlayLabel = (id: OverlayId) => OVERLAYS.find((o) => o.id === id)?.short ?? id;
 
 	function job(): ResolvedCard {
 		return {
@@ -40,13 +62,18 @@
 			scene,
 			notes: "",
 			seconds,
+			lookAmount,
+			bgBrightness,
+			bgOpacity,
+			overlays,
+			gifSize,
 		};
 	}
 	const assets = () => ({ background, logo });
 	const copy = $derived(cardCopy(job()));
 
 	$effect(() => {
-		localStorage.setItem(SAVE, JSON.stringify({ text, subtitle, handle, preset, inner, scene, seconds }));
+		localStorage.setItem(SAVE, JSON.stringify({ text, subtitle, handle, preset, inner, scene, seconds, lookAmount, bgBrightness, bgOpacity, overlays, gifSize }));
 	});
 
 	$effect(() => {
@@ -87,6 +114,17 @@
 	function pick(id: PresetId) {
 		preset = id;
 		uiSound.play("select");
+	}
+	function overlayOn(id: OverlayId) {
+		return overlays.some((o) => o.id === id);
+	}
+	function toggleOverlay(id: OverlayId) {
+		if (overlayOn(id)) overlays = overlays.filter((o) => o.id !== id);
+		else overlays = [...overlays, { id, amount: OVERLAYS.find((o) => o.id === id)?.def ?? 0.4 }];
+		uiSound.play("select");
+	}
+	function setOverlayAmount(id: OverlayId, amount: number) {
+		overlays = overlays.map((o) => (o.id === id ? { id, amount } : o));
 	}
 	async function run(label: string, fn: () => Promise<void>) {
 		if (busy) return;
@@ -144,6 +182,13 @@
 				<input type="file" accept="image/*,.svg" onchange={(e) => takeBg((e.currentTarget as HTMLInputElement).files?.[0])} />
 			</label>
 			{#if bgName}<small>{bgName} <button onclick={() => { background = null; bgName = ""; }}>Clear</button></small>{/if}
+			<label>Brightness {bgBrightness.toFixed(2)}
+				<input type="range" min="0" max="2" step="0.02" bind:value={bgBrightness} data-proof="card-brightness" />
+			</label>
+			<label>Photo opacity {bgOpacity.toFixed(2)}
+				<input type="range" min="0" max="1" step="0.02" bind:value={bgOpacity} data-proof="card-bg-opacity" />
+			</label>
+			<small>Raise brightness when a background photo looks too dim. Opacity lets the scene show through.</small>
 			<label class="file">Logo
 				<input type="file" accept="image/*,.svg" data-proof="card-logo" onchange={(e) => takeLogo((e.currentTarget as HTMLInputElement).files?.[0])} />
 			</label>
@@ -152,11 +197,16 @@
 		<div class="card">
 			<h3>Look</h3>
 			<div class="looks">
-				{#each PRESETS as p}
+				{#each looks as p}
 					<button class:on={preset === p.id} class:key={p.id === "holographic-ghost"} onclick={() => pick(p.id)} data-preset={p.id}>{p.label}</button>
 				{/each}
 			</div>
 			<small>{PRESETS.find((p) => p.id === preset)?.blurb}</small>
+			{#if preset !== "none"}
+				<label>Look intensity {lookAmount.toFixed(2)}
+					<input type="range" min="0" max="1" step="0.02" bind:value={lookAmount} data-proof="card-look-amount" />
+				</label>
+			{/if}
 			{#if preset === "holographic-ghost"}
 				<label>Inside the ghost
 					<select bind:value={inner} data-proof="card-inner">
@@ -167,20 +217,40 @@
 			{/if}
 		</div>
 		<div class="card">
+			<h3>Overlays</h3>
+			<div class="looks">
+				{#each OVERLAYS as o}
+					<button class:on={overlayOn(o.id)} title={o.blurb} onclick={() => toggleOverlay(o.id)} data-overlay={o.id}>{o.short}</button>
+				{/each}
+			</div>
+			{#each overlays as o}
+				<label>{overlayLabel(o.id)} {o.amount.toFixed(2)}
+					<input type="range" min="0.05" max="1" step="0.01" value={o.amount} oninput={(e) => setOverlayAmount(o.id, Number((e.currentTarget as HTMLInputElement).value))} />
+				</label>
+			{/each}
+			<small>Stack any of these. Static and Paper sit with the thinner ones. Each slider is that overlay only.</small>
+		</div>
+		<div class="card">
 			<h3>Loop</h3>
 			<div class="seg">
 				{#each [2, 3, 4] as sec}
 					<button class:on={seconds === sec} onclick={() => (seconds = sec)}>{sec}s</button>
 				{/each}
 			</div>
-			<small>GIF and MP4 loop the portrait card, 1080×1350.</small>
+			<small>MP4 loops the portrait card at 1080×1350. GIF can be full, small, or both.</small>
 		</div>
 		<div class="card">
 			<h3>Save this card</h3>
+			<div class="seg" data-proof="card-gif-size">
+				<button class:on={gifSize === "full"} onclick={() => (gifSize = "full")}>GIF full</button>
+				<button class:on={gifSize === "small"} onclick={() => (gifSize = "small")}>GIF small</button>
+				<button class:on={gifSize === "both"} onclick={() => (gifSize = "both")}>GIF both</button>
+			</div>
+			<small>Full is 1080×1350. Small is 480×600 and stays under 2 MB for sharing.</small>
 			<div class="seg">
 				<button onclick={() => run("Portrait PNG", () => exportCardPng(job(), assets(), "portrait"))} data-proof="card-png-portrait">PNG 1080×1350</button>
 				<button onclick={() => run("Square PNG", () => exportCardPng(job(), assets(), "square"))} data-proof="card-png-square">PNG 1080×1080</button>
-				<button onclick={() => run("GIF", () => exportCardGif(job(), assets(), prog))} data-proof="card-gif">GIF</button>
+				<button onclick={() => run(gifSize === "both" ? "GIFs" : "GIF", () => exportCardGif(job(), assets(), prog, gifSize))} data-proof="card-gif">GIF</button>
 				<button onclick={() => run(video === "mp4" ? "MP4" : "Video", () => exportCardVideo(job(), assets(), prog))} data-proof="card-video">{video === "mp4" ? "MP4" : video ? "WebM" : "Video"}</button>
 			</div>
 		</div>
@@ -192,7 +262,7 @@
 			{#if batchFile}<small>{batchFile.name}</small>{/if}
 			<label>Folder on this computer <input bind:value={outDir} placeholder="~/Unsaid/cards" data-proof="card-out" /></label>
 			<button class="primary" onclick={renderBatch} disabled={!batchFile || !!busy} data-proof="card-batch">Render batch</button>
-			<small>Each card lands in its own folder, named by id. Headless: <code>glyph-card --in requests.json --out dir</code></small>
+			<small>Each card lands in its own folder, named by id. Headless: <code>glyph-card --in requests.json --out dir --size both</code></small>
 		</div>
 		{#if busy}<div class="card"><b>{busy}…</b> {pct ? `${pct}%` : ""}<div class="bar"><i style="width:{pct}%"></i></div></div>{/if}
 		{#if note}<div class="card" data-proof="card-note">{note}</div>{/if}
@@ -213,6 +283,7 @@
 	.wrap{display:flex;gap:12px;height:calc(100vh - 70px)}
 	aside{width:340px;flex:none;overflow:auto}
 	textarea,select,label input{width:100%}
+	label input[type=range]{display:block}
 	textarea{resize:vertical}
 	.looks,.seg{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 	.looks button,.seg button{font-size:12px;padding:4px 7px}
