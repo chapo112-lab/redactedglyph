@@ -1,0 +1,13 @@
+[
+  { "id": "color-peel", "text": "I rehearsed the apology and never sent it.", "preset": "Color Peel", "scene": "dusk", "notes": "Lead look. Angled RGB peels." },
+  { "id": "radial-static", "text": "I still know their coffee order.", "preset": "Radial Static", "scene": "void", "notes": "" },
+  { "id": "prism-hearts", "text": "I loved them louder than I admitted.", "preset": "Prism Hearts", "scene": "booth", "notes": "" },
+  { "id": "pixel-melt", "text": "The secret got softer and I didn't.", "preset": "Pixel Melt", "scene": "paper", "notes": "" },
+  { "id": "vhs-tracking", "text": "I watched it back and winced.", "preset": "VHS Tracking", "scene": "signal", "notes": "" },
+  { "id": "peel-up-left", "text": "I left and told no one why.", "preset": "Peel Up-Left", "scene": "dusk", "notes": "" },
+  { "id": "scanline-flicker", "text": "I type the name, then delete it.", "preset": "Scanline Flicker", "scene": "rain", "notes": "" },
+  { "id": "datamosh-smear", "text": "I said I was fine in four chats.", "preset": "Datamosh Smear", "scene": "static", "notes": "" },
+  { "id": "neon-outline", "text": "Say the thing you keep editing out.", "preset": "Neon Outline", "scene": "void", "subtitle": "unsaid", "notes": "Magenta tube, cyan inner glow, black." },
+  { "id": "holographic-ghost", "text": "Some things stay unsaid on purpose.", "preset": "HOLOGRAPHIC GHOST", "scene": "aurora", "subtitle": "for the night", "handle": "@el_chapo_GB", "notes": "Key preset." },
+  { "id": "holographic-ghost-peel", "text": "Some things stay unsaid on purpose.", "preset": "HOLOGRAPHIC GHOST", "inner": "Color Peel", "scene": "aurora", "subtitle": "for the night", "notes": "Color Peel layered inside the ghost." }
+]

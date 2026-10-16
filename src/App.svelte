@@ -6,8 +6,10 @@
 	import Palettes from "./lib/ui/Palettes.svelte";
 	import Animate from "./lib/ui/Animate.svelte";
 	import Export from "./lib/ui/Export.svelte";
-	const TABS = ["Make", "Characters", "Palettes", "Animate", "Export"] as const;
+	import CardMaker from "./lib/ui/CardMaker.svelte";
+	const TABS = ["Make", "Characters", "Palettes", "Animate", "Card Maker", "Export"] as const;
 	type Tab = (typeof TABS)[number];
+	const HELP_FOR: Record<Tab, string> = { Make: "make", Characters: "characters", Palettes: "palettes", Animate: "animate", "Card Maker": "cards", Export: "export" };
 	let tab = $state<Tab>("Make");
 	let help = $state<string | null>(null);
 	const version = __APP_VERSION__;
@@ -16,10 +18,10 @@
 <div class="top">
 	<span class="brand"><span class="face"></span><span class="word">redactedGlyph</span></span>
 	<nav>{#each TABS as t}<button class:on={tab === t} onclick={() => go(t)} data-tab={t}>{t}</button>{/each}</nav>
-	<span class="right"><span class="ver" data-proof="version">v{version}</span><button onclick={() => (help = tab.toLowerCase())}>? Help</button></span>
+	<span class="right"><span class="ver" data-proof="version">v{version}</span><button onclick={() => (help = HELP_FOR[tab])}>? Help</button></span>
 </div>
 <main data-tab-body={tab}>
-	{#if tab === "Make"}<Make />{:else if tab === "Characters"}<Characters />{:else if tab === "Palettes"}<Palettes />{:else if tab === "Animate"}<Animate />{:else}<Export />{/if}
+	{#if tab === "Make"}<Make />{:else if tab === "Characters"}<Characters />{:else if tab === "Palettes"}<Palettes />{:else if tab === "Animate"}<Animate />{:else if tab === "Card Maker"}<CardMaker />{:else}<Export />{/if}
 </main>
 {#if help}<HelpPanel topic={help} onClose={() => (help = null)} />{/if}
 <style>

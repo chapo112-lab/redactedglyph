@@ -1,0 +1,232 @@
+<script lang="ts">
+	import { PRESETS, SCENES, cardCopy, clampSeconds, type InnerId, type PresetId, type ResolvedCard, type SceneId } from "../../../packages/codeart-core/cards/presets";
+	import { paintCard, frameCountFor, type Bitmap, type CardCanvas } from "../../../packages/codeart-core/cards/paint";
+	import { CARD_FPS } from "../../../packages/codeart-core/cards/presets";
+	import { cardVideoLabel, exportCardGif, exportCardPng, exportCardVideo, fontsReady, loadImageFile, makeCanvas } from "../cards/browser";
+	import { uiSound } from "../sound/ui-sound";
+
+	const SAVE = "redactedglyph.cards.v1";
+	function saved() { try { return JSON.parse(localStorage.getItem(SAVE) || "{}"); } catch { return {}; } }
+	const s0 = saved();
+
+	let text = $state((s0.text as string) || "I rehearsed the apology and never sent it.");
+	let subtitle = $state((s0.subtitle as string) || "");
+	let handle = $state((s0.handle as string) || "@el_chapo_GB");
+	let preset = $state<PresetId>((s0.preset as PresetId) || "holographic-ghost");
+	let inner = $state<InnerId>((s0.inner as InnerId) || "none");
+	let scene = $state<SceneId>((s0.scene as SceneId) || "dusk");
+	let seconds = $state(clampSeconds(s0.seconds as number));
+	let shape = $state<"portrait" | "square">("portrait");
+	let background = $state<Bitmap | null>(null);
+	let logo = $state<Bitmap | null>(null);
+	let bgName = $state("");
+	let logoName = $state("");
+	let busy = $state("");
+	let pct = $state(0);
+	let note = $state("");
+	let frame = $state(0);
+	let canvas: HTMLCanvasElement | undefined = $state();
+	const inners = PRESETS.filter((p) => p.id !== "holographic-ghost");
+	const video = cardVideoLabel();
+
+	function job(): ResolvedCard {
+		return {
+			id: "card",
+			text: text.replace(/\s+/g, " ").trim() || "Write the thing you haven't said.",
+			subtitle: subtitle.trim(),
+			handle: handle.trim(),
+			preset,
+			inner: preset === "holographic-ghost" ? inner : "none",
+			scene,
+			notes: "",
+			seconds,
+		};
+	}
+	const assets = () => ({ background, logo });
+	const copy = $derived(cardCopy(job()));
+
+	$effect(() => {
+		localStorage.setItem(SAVE, JSON.stringify({ text, subtitle, handle, preset, inner, scene, seconds }));
+	});
+
+	$effect(() => {
+		const n = frameCountFor(seconds, CARD_FPS);
+		let f = 0;
+		const id = setInterval(() => { f = (f + 1) % n; frame = f; }, 1000 / CARD_FPS);
+		return () => clearInterval(id);
+	});
+
+	$effect(() => {
+		const card = job();
+		const shot = assets();
+		const f = frame;
+		const which = shape;
+		if (!canvas) return;
+		let stop = false;
+		void fontsReady().then(() => {
+			if (stop || !canvas) return;
+			const width = 432;
+			const height = which === "square" ? 432 : 540;
+			canvas.width = width;
+			canvas.height = height;
+			paintCard(canvas as unknown as CardCanvas, card, shot, f, frameCountFor(card.seconds, CARD_FPS), makeCanvas);
+		});
+		return () => { stop = true; };
+	});
+
+	async function takeBg(file: File | undefined) {
+		if (!file) return;
+		try { background = await loadImageFile(file); bgName = file.name; note = ""; uiSound.play("fill"); }
+		catch (e) { note = (e as Error).message; uiSound.play("error"); }
+	}
+	async function takeLogo(file: File | undefined) {
+		if (!file) return;
+		try { logo = await loadImageFile(file); logoName = file.name; note = ""; uiSound.play("fill"); }
+		catch (e) { note = (e as Error).message; uiSound.play("error"); }
+	}
+	function pick(id: PresetId) {
+		preset = id;
+		uiSound.play("select");
+	}
+	async function run(label: string, fn: () => Promise<void>) {
+		if (busy) return;
+		busy = label; pct = 0; note = "";
+		uiSound.play("build");
+		try { await fn(); note = `${label} saved to your Downloads.`; uiSound.play("done"); }
+		catch (e) { note = (e as Error).message; uiSound.play("error"); }
+		finally { busy = ""; }
+	}
+	const prog = (d: number, n: number) => (pct = Math.round((d / n) * 100));
+
+	let batchFile: File | null = $state(null);
+	let outDir = $state("");
+	async function renderBatch() {
+		if (!batchFile || busy) return;
+		busy = "Batch"; pct = 0; note = "";
+		uiSound.play("build");
+		try {
+			const textBody = await batchFile.text();
+			const kind = batchFile.name.toLowerCase().endsWith(".csv") ? "csv" : "json";
+			const res = await fetch("/api/cards/batch", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ text: textBody, kind, out: outDir.trim() || undefined }),
+			});
+			const data = await res.json();
+			if (!res.ok) throw new Error(data.error || "Batch didn't run");
+			const warn = data.warnings?.length ? ` ${data.warnings.length} warning${data.warnings.length === 1 ? "" : "s"}.` : "";
+			note = `Saved ${data.made.length} card${data.made.length === 1 ? "" : "s"} in ${data.out}.${warn}`;
+			uiSound.play("done");
+		} catch (e) {
+			note = (e as Error).message;
+			uiSound.play("error");
+		} finally { busy = ""; }
+	}
+</script>
+
+<div class="wrap">
+	<aside>
+		<div class="card">
+			<h3>Confession</h3>
+			<textarea rows="4" bind:value={text} aria-label="Confession" data-proof="card-text" placeholder="The thing you haven't said"></textarea>
+			<label>Subtitle <input bind:value={subtitle} placeholder="optional" data-proof="card-sub" /></label>
+			<label>Handle <input bind:value={handle} placeholder="@el_chapo_GB" data-proof="card-handle" /></label>
+			<small>The card always carries {copy.link}</small>
+		</div>
+		<div class="card">
+			<h3>Picture</h3>
+			<label>Scene
+				<select bind:value={scene} data-proof="card-scene">
+					{#each SCENES as sc}<option value={sc.id}>{sc.label}</option>{/each}
+				</select>
+			</label>
+			<label class="file">Background image
+				<input type="file" accept="image/*,.svg" onchange={(e) => takeBg((e.currentTarget as HTMLInputElement).files?.[0])} />
+			</label>
+			{#if bgName}<small>{bgName} <button onclick={() => { background = null; bgName = ""; }}>Clear</button></small>{/if}
+			<label class="file">Logo
+				<input type="file" accept="image/*,.svg" data-proof="card-logo" onchange={(e) => takeLogo((e.currentTarget as HTMLInputElement).files?.[0])} />
+			</label>
+			{#if logoName}<small>{logoName} <button onclick={() => { logo = null; logoName = ""; }}>Clear</button></small>{/if}
+		</div>
+		<div class="card">
+			<h3>Look</h3>
+			<div class="looks">
+				{#each PRESETS as p}
+					<button class:on={preset === p.id} class:key={p.id === "holographic-ghost"} onclick={() => pick(p.id)} data-preset={p.id}>{p.label}</button>
+				{/each}
+			</div>
+			<small>{PRESETS.find((p) => p.id === preset)?.blurb}</small>
+			{#if preset === "holographic-ghost"}
+				<label>Inside the ghost
+					<select bind:value={inner} data-proof="card-inner">
+						<option value="none">None — just the ghost</option>
+						{#each inners as p}<option value={p.id}>{p.label}</option>{/each}
+					</select>
+				</label>
+			{/if}
+		</div>
+		<div class="card">
+			<h3>Loop</h3>
+			<div class="seg">
+				{#each [2, 3, 4] as sec}
+					<button class:on={seconds === sec} onclick={() => (seconds = sec)}>{sec}s</button>
+				{/each}
+			</div>
+			<small>GIF and MP4 loop the portrait card, 1080×1350.</small>
+		</div>
+		<div class="card">
+			<h3>Save this card</h3>
+			<div class="seg">
+				<button onclick={() => run("Portrait PNG", () => exportCardPng(job(), assets(), "portrait"))} data-proof="card-png-portrait">PNG 1080×1350</button>
+				<button onclick={() => run("Square PNG", () => exportCardPng(job(), assets(), "square"))} data-proof="card-png-square">PNG 1080×1080</button>
+				<button onclick={() => run("GIF", () => exportCardGif(job(), assets(), prog))} data-proof="card-gif">GIF</button>
+				<button onclick={() => run(video === "mp4" ? "MP4" : "Video", () => exportCardVideo(job(), assets(), prog))} data-proof="card-video">{video === "mp4" ? "MP4" : video ? "WebM" : "Video"}</button>
+			</div>
+		</div>
+		<div class="card">
+			<h3>Batch</h3>
+			<label class="file">JSON or CSV
+				<input type="file" accept=".json,.csv,application/json,text/csv" data-proof="card-batch-file" onchange={(e) => (batchFile = (e.currentTarget as HTMLInputElement).files?.[0] ?? null)} />
+			</label>
+			{#if batchFile}<small>{batchFile.name}</small>{/if}
+			<label>Folder on this computer <input bind:value={outDir} placeholder="~/Unsaid/cards" data-proof="card-out" /></label>
+			<button class="primary" onclick={renderBatch} disabled={!batchFile || !!busy} data-proof="card-batch">Render batch</button>
+			<small>Each card lands in its own folder, named by id. Headless: <code>glyph-card --in requests.json --out dir</code></small>
+		</div>
+		{#if busy}<div class="card"><b>{busy}…</b> {pct ? `${pct}%` : ""}<div class="bar"><i style="width:{pct}%"></i></div></div>{/if}
+		{#if note}<div class="card" data-proof="card-note">{note}</div>{/if}
+	</aside>
+	<section class="stage">
+		<div class="views">
+			<canvas bind:this={canvas} data-proof="card-preview"></canvas>
+		</div>
+		<div class="bar">
+			<button class:on={shape === "portrait"} onclick={() => (shape = "portrait")}>Portrait</button>
+			<button class:on={shape === "square"} onclick={() => (shape = "square")}>Square</button>
+			<span class="note">{PRESETS.find((p) => p.id === preset)?.label} · preview is smaller than the export</span>
+		</div>
+	</section>
+</div>
+
+<style>
+	.wrap{display:flex;gap:12px;height:calc(100vh - 70px)}
+	aside{width:340px;flex:none;overflow:auto}
+	textarea,select,label input{width:100%}
+	textarea{resize:vertical}
+	.looks,.seg{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+	.looks button,.seg button{font-size:12px;padding:4px 7px}
+	.key{border-color:#c9a6ff}
+	.key.on{background:linear-gradient(90deg,#5a3d8a,#2b5cff)}
+	.stage{flex:1;display:flex;flex-direction:column;min-width:0}
+	.views{flex:1;min-height:0;display:flex}
+	canvas{flex:1;min-width:0;height:100%;width:100%;object-fit:contain;background:#05060a;border-radius:10px}
+	.bar{display:flex;gap:6px;align-items:center;padding-top:8px;flex-wrap:wrap}
+	.note{opacity:.7;font-size:12px}
+	small{display:block;margin-top:6px;opacity:.7}
+	.file{font-size:12px;color:var(--dim)}
+	.card .bar{height:6px;background:#222;border-radius:3px;margin-top:6px}
+	.card .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+	code{font-size:11px}
+	button:disabled{opacity:.45;cursor:default}
+</style>
