@@ -7,7 +7,7 @@
     "glyph-card": "scripts/glyph-card.ts"
   },
   "scripts": {
-    "dev": "lsof -ti:4702 | xargs kill -9 2>/dev/null || true; echo; echo \"  ==> Open http://localhost:4702\"; echo; vite --open",
+    "dev": "bun scripts/free-port.mjs 4702 && vite --open",
     "build": "vite build",
     "test": "bun test",
     "check": "svelte-check --tsconfig ./tsconfig.json",
