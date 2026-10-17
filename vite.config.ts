@@ -10,6 +10,6 @@ const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), 
 export default defineConfig({
 	plugins: [svelte(), moshBridge(), appIdentityPlugin("redactedglyph", pkg.version), cardBatchPlugin()],
 	define: { __APP_VERSION__: JSON.stringify(pkg.version) },
-	server: { port: Number(process.env.REDACTED_GLYPH_PORT) || 8797, strictPort: true, host: "127.0.0.1" },
-	preview: { port: Number(process.env.REDACTED_GLYPH_PORT) || 8797, strictPort: true, host: "127.0.0.1" },
+	server: { port: Number(process.env.REDACTED_GLYPH_PORT) || 4702, strictPort: true, host: "localhost" },
+	preview: { port: Number(process.env.REDACTED_GLYPH_PORT) || 4702, strictPort: true, host: "localhost" },
 });
