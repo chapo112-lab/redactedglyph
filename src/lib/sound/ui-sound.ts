@@ -488,6 +488,10 @@ function play(name: CueName, variant: number | null = null): void {
 	const now = typeof performance !== "undefined" ? performance.now() : 0;
 	if (!allowCue(lastPlayed[name], now, name, variant)) return;
 	lastPlayed[name] = now;
+	// Blue look: the buttery sample set (public/blue/sounds) plays this cue when it is on.
+	// Still honors mute, master and the per-cue volume; errors stay on the synth.
+	const blue = (globalThis as { __blueSound?: { on: boolean; play(c: string, v: number): boolean } }).__blueSound;
+	if (blue?.on && blue.play(name, cue.vol * settings.master)) return;
 	const context = audio();
 	if (!context || !master) return;
 	const voice = context.createGain();
